@@ -11,6 +11,7 @@ import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanima
 
 import { IgnitionHero } from '@/components/signature/IgnitionHero';
 import { AppText, Button, Icon, PressableScale, Screen } from '@/components/ui';
+import { useT } from '@/i18n';
 import { useAuthStore } from '@/stores/auth';
 import { fonts, haptic, radius, space, springs, useMotion, useTheme } from '@/theme';
 
@@ -34,11 +35,16 @@ const CODE_MAX = 10;
  * Garage must keep running inside Expo Go and the native Google and Apple
  * sign in modules cannot.
  *
+ * Both fields are forced left to right whatever the language: an email address
+ * and a password are Latin runs, and an Arabic base direction would park the
+ * caret on the wrong end of one and push the punctuation of the other around.
+ *
  * The car standing in the dark with its headlights coming up is the whole
  * screen's argument: this is a garage, and the light is being switched on.
  */
 export default function SignInScreen() {
   const { colors } = useTheme();
+  const t = useT();
   const { reduced, stagger, fadeDuration } = useMotion();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const busy = useAuthStore((s) => s.busy);
@@ -75,7 +81,7 @@ export default function SignInScreen() {
     setError(null);
     const trimmed = email.trim();
     if (!trimmed || !password) {
-      setError('Enter your email and a password.');
+      setError(t('auth.error.missingFields'));
       return;
     }
     const auth = useAuthStore.getState();
@@ -83,7 +89,7 @@ export default function SignInScreen() {
       mode === 'signIn' ? await auth.signIn(trimmed, password) : await auth.signUp(trimmed, password);
 
     if (!result.ok) {
-      setError(result.error ?? 'Something went wrong.');
+      setError(result.error ?? t('auth.error.generic'));
       return;
     }
     // A successful sign in swaps this screen out from under us, so there is
@@ -105,14 +111,14 @@ export default function SignInScreen() {
       const result = await useAuthStore.getState().verifyCode(sentTo, value);
       verifying.current = false;
       if (!result.ok) {
-        setError(result.error ?? 'Could not confirm that code.');
+        setError(result.error ?? t('auth.error.verifyFailed'));
         return;
       }
       // A confirmed account is a signed in account, so the route gate takes
       // the screen away from under us. Nothing to navigate.
       haptic.save();
     },
-    [sentTo]
+    [sentTo, t]
   );
 
   const onCodeChange = (value: string) => {
@@ -127,11 +133,11 @@ export default function SignInScreen() {
     setNotice(null);
     const result = await useAuthStore.getState().resendCode(sentTo);
     if (!result.ok) {
-      setError(result.error ?? 'Could not send another code.');
+      setError(result.error ?? t('auth.error.resendFailed'));
       return;
     }
     setCode('');
-    setNotice('New code sent.');
+    setNotice(t('auth.confirm.resent'));
   };
 
   // The hero is full bleed, so it cancels the Screen gutter rather than
@@ -156,19 +162,19 @@ export default function SignInScreen() {
                 Garage
               </AppText>
               <AppText variant="displayXL" style={{ marginTop: space.xs }}>
-                Confirm your email
+                {t('auth.confirm.title')}
               </AppText>
               <AppText variant="small" color="textSecondary" style={{ marginTop: space.sm }}>
-                We sent a code to {sentTo}. Enter it here to finish setting up your account.
+                {t('auth.confirm.body', { email: sentTo })}
               </AppText>
             </Animated.View>
 
             <Animated.View entering={enter(2)} style={{ marginTop: space.xl2 }}>
               <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-                Code
+                {t('auth.confirm.codeLabel')}
               </AppText>
               <TextInput
-                accessibilityLabel="Confirmation code"
+                accessibilityLabel={t('auth.confirm.codeA11y')}
                 value={code}
                 onChangeText={onCodeChange}
                 placeholder={'0'.repeat(CODE_LENGTH)}
@@ -190,6 +196,10 @@ export default function SignInScreen() {
                   fontSize: 24,
                   letterSpacing: 6,
                   textAlign: 'center',
+                  // A digit run is typed left to right in every language, and
+                  // saying so keeps the caret and the letter spacing behaving
+                  // the same under an Arabic base direction.
+                  writingDirection: 'ltr',
                   color: colors.text,
                 }}
               />
@@ -221,23 +231,23 @@ export default function SignInScreen() {
 
             <Animated.View entering={enter(3)} style={{ marginTop: space.xl, gap: space.md }}>
               <Button
-                label="Confirm"
+                label={t('auth.confirm.action')}
                 onPress={() => void verify(code)}
                 loading={busy}
                 disabled={code.length < CODE_MIN}
                 full
               />
               <PressableScale
-                accessibilityLabel="Send another code"
+                accessibilityLabel={t('auth.confirm.resend')}
                 onPress={() => void resend()}
                 style={{ paddingVertical: space.sm, alignItems: 'center' }}
               >
                 <AppText variant="small" color="accentText">
-                  Send another code
+                  {t('auth.confirm.resend')}
                 </AppText>
               </PressableScale>
               <PressableScale
-                accessibilityLabel="Use a different email"
+                accessibilityLabel={t('auth.confirm.differentEmail')}
                 onPress={() => {
                   setSentTo(null);
                   setCode('');
@@ -249,7 +259,7 @@ export default function SignInScreen() {
                 style={{ paddingVertical: space.sm, alignItems: 'center' }}
               >
                 <AppText variant="small" color="textMuted">
-                  Use a different email
+                  {t('auth.confirm.differentEmail')}
                 </AppText>
               </PressableScale>
             </Animated.View>
@@ -259,7 +269,7 @@ export default function SignInScreen() {
     );
   }
 
-  const title = mode === 'signIn' ? 'Sign in' : 'Create account';
+  const title = mode === 'signIn' ? t('auth.signIn') : t('auth.createAccount');
 
   return (
     <Screen>
@@ -281,17 +291,16 @@ export default function SignInScreen() {
               {title}
             </AppText>
             <AppText variant="small" color="textSecondary" style={{ marginTop: space.sm }}>
-              Your cars, their service history, and anyone you share them with, on every phone you sign in
-              on.
+              {t('auth.tagline')}
             </AppText>
           </Animated.View>
 
           <Animated.View entering={enter(2)} style={{ marginTop: space.xl2, gap: space.md }}>
             <Field
-              label="Email"
+              label={t('auth.field.email')}
               value={email}
               onChangeText={setEmail}
-              placeholder="you@example.com"
+              placeholder={t('auth.field.emailPlaceholder')}
               keyboardType="email-address"
               textContentType="emailAddress"
               autoComplete="email"
@@ -300,10 +309,14 @@ export default function SignInScreen() {
             />
             <Field
               inputRef={passwordRef}
-              label="Password"
+              label={t('auth.field.password')}
               value={password}
               onChangeText={setPassword}
-              placeholder={mode === 'signUp' ? 'At least 6 characters' : 'Your password'}
+              placeholder={
+                mode === 'signUp'
+                  ? t('auth.field.passwordNewPlaceholder')
+                  : t('auth.field.passwordPlaceholder')
+              }
               secureTextEntry
               textContentType={mode === 'signUp' ? 'newPassword' : 'password'}
               autoComplete={mode === 'signUp' ? 'new-password' : 'current-password'}
@@ -328,12 +341,14 @@ export default function SignInScreen() {
           <Animated.View entering={enter(3)} style={{ marginTop: space.xl, gap: space.md }}>
             <Button label={title} onPress={() => void submit()} loading={busy} full />
             <PressableScale
-              accessibilityLabel={mode === 'signIn' ? 'Create an account instead' : 'Sign in instead'}
+              accessibilityLabel={
+                mode === 'signIn' ? t('auth.swap.toSignUpA11y') : t('auth.swap.toSignInA11y')
+              }
               onPress={swap}
               style={{ paddingVertical: space.sm, alignItems: 'center' }}
             >
               <AppText variant="small" color="accentText">
-                {mode === 'signIn' ? 'New here? Create an account' : 'Already have an account? Sign in'}
+                {mode === 'signIn' ? t('auth.swap.toSignUp') : t('auth.swap.toSignIn')}
               </AppText>
             </PressableScale>
           </Animated.View>
@@ -385,6 +400,11 @@ function Field({ label, value, onChangeText, inputRef, ...input }: FieldProps) {
           paddingHorizontal: space.md,
           fontFamily: fonts.body,
           fontSize: 16,
+          // See the note on the screen: both fields hold a Latin run, so they
+          // read and edit left to right in Arabic too. The label above still
+          // follows the language.
+          textAlign: 'left',
+          writingDirection: 'ltr',
           color: colors.text,
         }}
         {...input}

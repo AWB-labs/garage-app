@@ -1,5 +1,4 @@
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
-import { format } from 'date-fns';
 import React from 'react';
 import { Alert, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -15,12 +14,13 @@ import {
   Screen,
   SectionHeader,
 } from '@/components/ui';
+import { useT } from '@/i18n';
 import type { Note } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
 import { useSheetsStore } from '@/stores/sheets';
 import {
-  fonts,
   haptic,
   hitTarget,
   radius,
@@ -28,8 +28,10 @@ import {
   springs,
   staggerStep,
   type,
+  useDirection,
   useMotion,
   useTheme,
+  useTypeFonts,
 } from '@/theme';
 
 type Row = { key: string; kind: 'stamp' } | { key: string; kind: 'note'; note: Note };
@@ -51,10 +53,11 @@ const ENTRANCE_WINDOW_MS = staggerStep * 16;
 
 /** Small mono stamp above the pinned group. */
 const PinnedStamp = React.memo(function PinnedStamp() {
+  const t = useT();
   return (
     <View style={{ paddingTop: space.xs, paddingBottom: space.sm }}>
       <AppText variant="label" color="textMuted">
-        Pinned
+        {t('notes.pinnedStamp')}
       </AppText>
     </View>
   );
@@ -71,11 +74,12 @@ interface NoteRowProps {
 
 const NoteRow = React.memo(function NoteRow({ note, entering, onOpen, onTogglePin, onDelete }: NoteRowProps) {
   const { colors } = useTheme();
+  const t = useT();
+  const f = useFormat();
 
-  const dateCaption = `${note.createdAt === note.updatedAt ? 'Added' : 'Edited'} ${format(
-    new Date(note.updatedAt),
-    'd MMM yyyy'
-  )}`;
+  const date = f.date(note.updatedAt);
+  const dateCaption =
+    note.createdAt === note.updatedAt ? t('notes.added', { date }) : t('notes.edited', { date });
 
   return (
     <Animated.View entering={entering} style={{ marginBottom: space.md }}>
@@ -86,11 +90,15 @@ const NoteRow = React.memo(function NoteRow({ note, entering, onOpen, onTogglePi
           <View
             accessible
             accessibilityRole="button"
-            accessibilityLabel={`${note.pinned ? 'Pinned note' : 'Note'}: ${note.body}. ${dateCaption}. Long press to delete.`}
-            accessibilityHint="Opens the note editor."
+            accessibilityLabel={
+              note.pinned
+                ? t('notes.a11y.rowPinned', { body: note.body, caption: dateCaption })
+                : t('notes.a11y.row', { body: note.body, caption: dateCaption })
+            }
+            accessibilityHint={t('notes.a11y.openHint')}
             accessibilityActions={[
-              { name: 'longpress', label: 'Delete note' },
-              { name: 'delete', label: 'Delete note' },
+              { name: 'longpress', label: t('notes.delete') },
+              { name: 'delete', label: t('notes.delete') },
             ]}
             onAccessibilityAction={(event) => {
               const action = event.nativeEvent.actionName;
@@ -105,7 +113,7 @@ const NoteRow = React.memo(function NoteRow({ note, entering, onOpen, onTogglePi
           </View>
           <PressableScale
             onPress={() => onTogglePin(note)}
-            accessibilityLabel={note.pinned ? 'Unpin note' : 'Pin note'}
+            accessibilityLabel={note.pinned ? t('notes.unpin') : t('notes.pin')}
             accessibilityState={{ selected: note.pinned }}
             style={{
               width: hitTarget,
@@ -113,7 +121,7 @@ const NoteRow = React.memo(function NoteRow({ note, entering, onOpen, onTogglePi
               alignItems: 'center',
               justifyContent: 'center',
               marginTop: -space.sm,
-              marginRight: -space.sm,
+              marginEnd: -space.sm,
             }}
           >
             <Icon
@@ -137,6 +145,9 @@ export default function NotesScreen() {
   const openSheet = useSheetsStore((s) => s.open);
   const { colors } = useTheme();
   const { reduced, stagger } = useMotion();
+  const t = useT();
+  const typeFonts = useTypeFonts();
+  const { textAlign } = useDirection();
 
   const [query, setQuery] = React.useState('');
   const [focused, setFocused] = React.useState(false);
@@ -178,12 +189,12 @@ export default function NotesScreen() {
   const confirmDelete = React.useCallback(
     (note: Note) => {
       haptic.warn();
-      Alert.alert('Delete note', 'This removes the note for good.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => void deleteNote(note.id) },
+      Alert.alert(t('notes.delete'), t('notes.deleteBody'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.delete'), style: 'destructive', onPress: () => void deleteNote(note.id) },
       ]);
     },
-    [deleteNote]
+    [deleteNote, t]
   );
 
   // Entrance choreography runs once per mount; rows mounted later (scroll,
@@ -191,10 +202,10 @@ export default function NotesScreen() {
   // re-staggers mid-session.
   const entranceActive = React.useRef(true);
   React.useEffect(() => {
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       entranceActive.current = false;
     }, ENTRANCE_WINDOW_MS);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, []);
 
   const renderItem = React.useCallback(
@@ -239,11 +250,11 @@ export default function NotesScreen() {
         <CarHeader vehicle={vehicle} />
         <Animated.View entering={enter(0)}>
           <SectionHeader
-            overline="Worth remembering"
-            title="Notes"
+            overline={t('notes.overline')}
+            title={t('nav.notes')}
             accessory={
               <AppText variant="label" color="textMuted">
-                {count === 1 ? '1 note' : `${count} notes`}
+                {t('notes.count', { count })}
               </AppText>
             }
           />
@@ -258,16 +269,16 @@ export default function NotesScreen() {
               borderWidth: 1,
               borderColor: focused ? colors.accentText : colors.stroke,
               minHeight: 48,
-              paddingLeft: space.md,
+              paddingStart: space.md,
             }}
           >
             <Icon name="search" size={18} color={focused ? colors.accentText : colors.textMuted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search notes"
+              placeholder={t('notes.search')}
               placeholderTextColor={colors.textMuted}
-              accessibilityLabel="Search notes"
+              accessibilityLabel={t('notes.search')}
               returnKeyType="search"
               autoCorrect={false}
               autoCapitalize="none"
@@ -279,15 +290,18 @@ export default function NotesScreen() {
                 minHeight: 48,
                 paddingHorizontal: space.md,
                 paddingVertical: space.md,
-                fontFamily: fonts.body,
+                // A raw TextInput cannot go through AppText, so the language's
+                // body face and the start edge are resolved here by hand.
+                fontFamily: typeFonts.body,
                 fontSize: type.body.fontSize,
                 color: colors.text,
+                textAlign,
               }}
             />
             {query.length > 0 ? (
               <PressableScale
                 onPress={() => setQuery('')}
-                accessibilityLabel="Clear search"
+                accessibilityLabel={t('notes.clearSearch')}
                 style={{
                   width: hitTarget,
                   height: hitTarget,
@@ -306,7 +320,7 @@ export default function NotesScreen() {
               accessibilityLiveRegion="polite"
               style={{ marginTop: space.sm }}
             >
-              {matchCount === 1 ? '1 result' : `${matchCount} results`}
+              {t('notes.resultCount', { count: matchCount })}
             </AppText>
           ) : null}
         </Animated.View>
@@ -329,17 +343,17 @@ export default function NotesScreen() {
           searching ? (
             <View style={{ alignItems: 'center', paddingVertical: space.xl3, gap: space.sm }}>
               <Icon name="search" size={28} color={colors.textMuted} />
-              <AppText variant="bodyMedium">No notes match</AppText>
+              <AppText variant="bodyMedium">{t('notes.noMatch')}</AppText>
               <AppText variant="small" color="textSecondary">
-                Try fewer words.
+                {t('notes.noMatchBody')}
               </AppText>
             </View>
           ) : (
             <EmptyState
               icon="note"
-              title="No notes yet"
-              body="Parking spots, part numbers, that noise you keep forgetting to mention."
-              actionLabel="Add note"
+              title={t('notes.empty.title')}
+              body={t('notes.empty.body')}
+              actionLabel={t('notes.add')}
               onAction={() => openNote()}
             />
           )
@@ -347,7 +361,13 @@ export default function NotesScreen() {
         ListFooterComponent={
           rows.length > 0 ? (
             <View style={{ marginTop: space.xs }}>
-              <Button label="Add note" icon="plus" variant="ghost" onPress={() => openNote()} full />
+              <Button
+                label={t('notes.add')}
+                icon="plus"
+                variant="ghost"
+                onPress={() => openNote()}
+                full
+              />
             </View>
           ) : null
         }

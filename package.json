@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",
+    "@expo-google-fonts/cairo": "^0.4.2",
     "@expo-google-fonts/chivo-mono": "^0.4.2",
+    "@expo-google-fonts/ibm-plex-sans-arabic": "^0.4.2",
     "@expo-google-fonts/instrument-sans": "^0.4.2",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -25,6 +27,7 @@
     "expo-image-picker": "~17.0.11",
     "expo-linear-gradient": "~15.0.8",
     "expo-linking": "~8.0.12",
+    "expo-print": "~15.0.8",
     "expo-router": "~6.0.24",
     "expo-sharing": "~14.0.8",
     "expo-splash-screen": "~31.0.13",

@@ -4,6 +4,7 @@ import React from 'react';
 import { View } from 'react-native';
 
 import { SeverityDial } from '@/components/signature/SeverityDial';
+import { useT } from '@/i18n';
 import { persistPhoto } from '@/lib/photos';
 import type { Issue, IssueSeverity } from '@/lib/types';
 import { useGarageStore } from '@/stores/garage';
@@ -22,6 +23,7 @@ const THUMB = 64;
 
 export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheetProps) {
   const sheetRef = React.useRef<GarageSheetHandle>(null);
+  const t = useT();
   const { colors } = useTheme();
   const reportIssue = useGarageStore((s) => s.reportIssue);
   const updateIssue = useGarageStore((s) => s.updateIssue);
@@ -46,7 +48,7 @@ export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheet
       const persisted = result.assets.map((asset) => persistPhoto(asset.uri));
       setPhotoUris((prev) => [...prev, ...persisted]);
     } catch {
-      setPhotoError("Couldn't open your photos. Try again.");
+      setPhotoError(t('sheets.issue.photoError'));
     }
   };
 
@@ -56,7 +58,7 @@ export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheet
 
   const save = async () => {
     if (!title.trim()) {
-      setError('Add a title first.');
+      setError(t('sheets.issue.titleError'));
       return;
     }
     if (issue) {
@@ -81,36 +83,41 @@ export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheet
   };
 
   return (
-    <GarageSheet ref={sheetRef} title={issue ? 'Edit issue' : 'Report issue'} onClose={onClose} snapPoints={['88%']}>
+    <GarageSheet
+      ref={sheetRef}
+      title={issue ? t('sheets.issue.edit') : t('sheets.issue.report')}
+      onClose={onClose}
+      snapPoints={['88%']}
+    >
       <Field
-        label="Title"
+        label={t('sheets.issue.title')}
         value={title}
-        onChangeText={(t) => {
-          setTitle(t);
+        onChangeText={(text) => {
+          setTitle(text);
           setError(null);
         }}
-        placeholder="Grinding when braking"
+        placeholder={t('sheets.issue.titlePlaceholder')}
         error={error}
         autoFocus={!issue}
       />
       <Field
-        label="What's happening"
+        label={t('sheets.issue.description')}
         value={description}
         onChangeText={setDescription}
-        placeholder="When it started, when it shows up, what it sounds like"
+        placeholder={t('sheets.issue.descriptionPlaceholder')}
         multiline
         style={{ minHeight: 100, textAlignVertical: 'top' }}
       />
 
       <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-        Severity
+        {t('sheets.issue.severity')}
       </AppText>
       <View style={{ marginBottom: space.lg }}>
         <SeverityDial value={severity} onChange={setSeverity} />
       </View>
 
       <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-        Photos
+        {t('sheets.issue.photos')}
       </AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {photoUris.map((uri, index) => (
@@ -118,17 +125,17 @@ export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheet
             <Image
               source={{ uri }}
               contentFit="cover"
-              accessibilityLabel={`Photo ${index + 1}`}
+              accessibilityLabel={t('sheets.issue.photo', { index: index + 1 })}
               style={{ width: THUMB, height: THUMB, borderRadius: radius.xs, backgroundColor: colors.inset }}
             />
             <PressableScale
-              accessibilityLabel={`Remove photo ${index + 1}`}
+              accessibilityLabel={t('sheets.issue.removePhoto', { index: index + 1 })}
               hitSlop={12}
               onPress={() => removePhoto(index)}
               style={{
                 position: 'absolute',
                 top: space.xs2,
-                right: space.xs2,
+                end: space.xs2,
                 width: 20,
                 height: 20,
                 borderRadius: radius.pill,
@@ -144,7 +151,7 @@ export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheet
           </View>
         ))}
         <PressableScale
-          accessibilityLabel="Add photos"
+          accessibilityLabel={t('sheets.issue.addPhotos')}
           onPress={pickPhotos}
           style={{
             width: THUMB,
@@ -168,7 +175,11 @@ export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheet
       ) : null}
 
       <View style={{ marginTop: space.xl }}>
-        <Button label={issue ? 'Save changes' : 'Report issue'} onPress={save} full />
+        <Button
+          label={issue ? t('sheets.action.saveChanges') : t('sheets.issue.report')}
+          onPress={save}
+          full
+        />
       </View>
     </GarageSheet>
   );

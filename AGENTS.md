@@ -41,11 +41,12 @@ SQLite is the source of truth. Zustand hydrates **once** behind the splash (`_la
 Supabase sits *behind* that, never in front of it. Screens never await the network: they read SQLite, and the sync engine reconciles in the background. Adding a `supabase.from(...)` call to a screen is the one change that would undo the whole design.
 
 ```
-src/theme/       tokens, motion policy, haptics. NOTHING outside this folder hardcodes a color, size, radius, spring, or duration.
+src/theme/       tokens, motion policy, haptics, layout direction. NOTHING outside this folder hardcodes a color, size, radius, spring, duration, or edge.
+src/i18n/        the dictionary and t(). NOTHING outside this folder holds a user-facing string.
 src/db/          schema (WAL, user_version migrations), DAOs, outbox
 src/stores/      garage (all entities + mutations), settings, auth, sheets (open a sheet by kind)
 src/sync/        engine (push/pull/reconcile), mapping (camelCase <-> snake_case), sharing, nudge
-src/lib/         derived logic: reminder urgency, health score, timeline merge, stats, formatting, car imagery, supabase client
+src/lib/         derived logic: reminder urgency, health score, timeline merge, stats, formatting, labels, PDF, car imagery, supabase client
 src/components/ui/         primitives, incl. the bespoke Icon set (no icon libraries, ever)
 src/components/signature/  the hero moments
 src/components/sheets/     gesture sheets + SheetHost
@@ -56,6 +57,26 @@ supabase/migrations/       Postgres schema and RLS. See SUPABASE.md.
 ## The backend is optional, and that is a feature
 
 With no `EXPO_PUBLIC_SUPABASE_*` in the environment, `isSupabaseConfigured` is false and Garage is exactly the app it always was: local only, no sign in screen, no sync. Every backend entry point checks this. When you add a feature that touches the network, check it too, and make the offline path the one that works.
+
+## Language and direction
+
+Garage speaks English and Arabic, and mirrors for Arabic. Both are one setting, `language`, in Settings.
+
+**Every user-facing string lives in `src/i18n/strings/`, one namespace per file.** Keys are flat and dotted (`'service.history.title'`), never nested: the key union is a plain `keyof`, and a call site greps straight to the line that defines it. Components take `useT()`; code outside React (store actions, the sync engine, Alert bodies, the PDF builder) imports `t` from `@/i18n`, which resolves against the language at the moment the string is produced.
+
+**The Arabic half of a namespace is typed off the English half**, so a missing key, a drifted spelling, or a plural translated as a single string is a compile error. `t`'s parameter list is derived from the English template, so a forgotten or misnamed `{placeholder}` does not compile either. "Fully translated" has to be something `tsc` can check.
+
+**Arabic plurals need all six CLDR forms** (`zero one two few many other`), and the type enforces it. This is not pedantry: Arabic has a real dual, 3 to 10 takes a different ending from 11 to 99, and zero is normally phrased as a negation. An English `one`/`other` pair renders wrong about half the time it appears.
+
+**Numbers and dates go through `useFormat()`** (`src/lib/useFormat.ts`), bound to language, unit and currency. Digits are Western in both languages, on purpose: it is what Egypt and the Gulf write in app interfaces, and it keeps Chivo Mono and the odometer's 0-9 digit strips exactly as designed. `groupDigits` pins `Intl.NumberFormat` to `'en-US'` for that reason; an Arabic locale there would return Arabic-Indic digits in a face that has no glyphs for them.
+
+**Domain labels come from `src/lib/labels.ts`**, and every one takes `t` as its first argument. That is deliberate: a component rendering a label must have subscribed to the language, so a switch repaints it.
+
+### Direction is Yoga's, not I18nManager's
+
+`src/app/_layout.tsx` puts a `direction` style on the root view. Fabric hands it to Yoga, and every `flexDirection: 'row'`, `start`, `end`, `marginStart` and `paddingEnd` under it resolves against that, on both platforms. **There is no `I18nManager.forceRTL` in this app and there must not be one**: switching language is a re-render, not a restart, which is also what lets somebody flip back and forth while looking at a screen. This only works because the new architecture is on; on the old one the `direction` style was iOS only.
+
+`src/theme/direction.ts` carries the rest. Read it before touching layout.
 
 ## Sync
 
@@ -68,6 +89,25 @@ One cycle, in `src/sync/engine.ts`: claim invitations, pull membership, reconcil
 - **`synced_vehicles` is how a revoked share is told apart from an offline creation.** A car in that table that the membership pull no longer returns has been taken away and leaves the phone. A car that was never in it has simply not been pushed yet.
 
 ## Traps (each one already bit us)
+
+**Never write `left` / `right` / `marginLeft` / `paddingRight` in a style. Use `start` / `end` / `marginStart` / `paddingEnd`.** This is not a style preference. Under a natively RTL root (any phone whose system language is Arabic, which is most of this audience) Fabric rewrites every physical edge on every node into its logical counterpart *before layout runs*, then resolves it against that node's own direction. Grounded in `ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp`, `swapLeftAndRightInYogaStyleProps`. So a physical `left` means one thing on an English phone and the opposite on an Arabic one, while `start`/`end` mean the same thing everywhere. The rewrite covers position, padding, margin, border widths, border colors and border radii.
+
+**Three things Yoga does not flip.** They are the only places direction is handled by hand:
+- `transform: translateX`. Never mirrored. Multiply by `flipX` from `useDirection()`. The tab bar tick is the live example.
+- Skia and SVG canvases. They draw in their own coordinates. Mirror deliberately with `mirror`, and only where mirroring means something: the timeline rail, the ignition car, the spend chart's month order and the drawn silhouette mirror. **The gauges and the odometer do not.** A gauge is an instrument and an instrument reads the same in every language; Western numerals run left to right in Arabic too.
+- Anything from `measureInWindow`, which returns physical pixels from the physical left edge whatever the direction. Feed those through `pinLeft` / `pinRight`, which emit `start`/`end` and so survive the rewrite above. `ExpandingHero` and `RadialFab` both depend on this: get it wrong and the expanding card flies in from the wrong side.
+
+**`flexDirection: 'row'` is already correct.** Yoga reverses it under RTL. Writing `'row-reverse'` to "add RTL support" double flips and is a bug.
+
+**Chevrons carry direction, not meaning.** Use `forwardChevron(isRTL)` / `backChevron(isRTL)` from `@/theme`. A hardcoded `chevronRight` on a disclosure points against reading order in Arabic.
+
+**Arabic type is not Latin type with a different font.** `label` loses its letter spacing and its uppercase transform in `arabicType`, because Arabic is cursive: tracking is inserted between glyphs and prises apart letters that are required to join, and there is no upper case to transform to. Line heights go up about 15%, or the dots below and hamzas above clip on Android. If you add an inline `letterSpacing` to a label, you have just overridden that back.
+
+**Do not concatenate a translated string with a literal.** `` `${status.label} overdue` `` was a real bug in `health.ts`: it rendered "تغيير الزيت overdue", and even translated it would join in the wrong order, because the two languages put the pieces on opposite sides. One whole template per case with a `{label}` placeholder.
+
+**CSS in the PDF does not mirror either.** `padding: 5pt 6pt 5pt 0` is physical and `dir="rtl"` will not touch it. Use `padding-inline` / `padding-block` in `src/lib/pdf.ts`.
+
+**`language` is the one setting that does not sync.** `user_settings` has four columns and none of them is language, deliberately: it describes the phone, not the garage, and it defaults to following the phone's own locale. `LOCAL_ONLY_SETTING_KEYS` in `src/db/dao.ts` is what stops `writeSetting` queueing a pointless push for it. If you ever do sync it, that needs a migration and a `verify:backend` run.
 
 **Route params.** The `[id]` segment belongs to the parent `car/[id]` route. A tab screen does **not** automatically see it when navigated to programmatically. Every section screen resolves its car through `useRouteVehicle()` (`src/lib/useRouteVehicle.ts`), which falls back to the store's active car. Use that hook; going back to raw `useLocalSearchParams` in a tab screen makes the screen render blank the moment the param is dropped. That is exactly why every section except the dashboard was once empty.
 
@@ -118,7 +158,9 @@ One cycle, in `src/sync/engine.ts`: claim invitations, pull membership, reconcil
 
 This code was reviewed by an adversarial multi-agent pass: 29 findings, each independently verified by a skeptic that read library source and was instructed to refute by default. 25 were confirmed and fixed; 4 were thrown out as misreadings of Yoga and Reanimated internals. Hold that bar. Do not "fix" a bug you have not grounded in the actual code, and when you are unsure how a library behaves, read the installed source in `node_modules` rather than guessing.
 
-Copy rules: plain, active voice, exact vocabulary from DESIGN.md section 8 (Service not Maintenance; Upcoming / Due soon / Overdue; Low / Medium / Critical; Open / Monitoring / Fixed). **No em dashes or en dashes anywhere**, including code comments: use commas, colons, periods, middots.
+Copy rules: plain, active voice, exact vocabulary from DESIGN.md section 8 (Service not Maintenance; Upcoming / Due soon / Overdue; Low / Medium / Critical; Open / Monitoring / Fixed). **No em dashes or en dashes anywhere**, in either language, including code comments: use commas, colons, periods, middots.
+
+Arabic copy: the glossary is `src/i18n/strings/domain.ts` and it is authoritative. Arabic punctuation is Arabic (`،` `؟` `؛`), never the Latin shapes. Tanween alif is written with the fathatan **before** the alif (`أولًا`, not `أولاً`). A proclitic never stands alone between spaces: write `لـ{email}`, not `لـ {email}`. Two of the glossary calls look like drift and are not: **Service is `الصيانة`**, because the English rule exists to keep the clinical word "Maintenance" out of the interface and صيانة is the everyday word said at the garage counter, while خدمة reads as customer service; and **Garage is `الجراج`**, the word people use, though the product name stays "Garage" wherever it names the app.
 
 ## Known open risks (unverified on device)
 
@@ -127,6 +169,9 @@ Copy rules: plain, active voice, exact vocabulary from DESIGN.md section 8 (Serv
 - **Local migration 2 adds a column with `ALTER TABLE`.** `vehicles.role` lands on existing installs through the `user_version` gate. Verified by reading, not by upgrading a real database that already had rows.
 - **Sign out clears the garage from the phone** after a best effort push. If that push fails while offline, unsynced changes are gone. The confirmation says so and shows the count, but the tradeoff is deliberate: leaving the cars behind means the next person to open the app sees somebody else's garage.
 
+- **Nothing in Arabic has been seen rendered.** The whole i18n and RTL pass is verified by `tsc`, a bundle export and a reading of the Fabric source, and by nothing else. The mirrored layout, the Arabic faces, the line heights, and the switch-language-while-looking-at-a-screen path all want a phone.
+- **The native stack transition does not mirror.** `animation: 'slide_from_right'` in the route layouts is physical on both platforms: Android's `rns_slide_in_from_right.xml` is a plain translate and Android does not mirror `fromXDelta`, and `RNSScreenStackAnimator.mm` has no RTL branch. It is left alone on purpose. Flipping only the animation would desynchronize it from the pop gesture, which stays on UIKit's native interactive edge because expo-router derives its navigation direction from `I18nManager.isRTL`, which Garage deliberately never sets. Making both agree needs either native RTL (which costs the restart-free language switch) or an undocumented navigation context override. Neither is worth guessing at without a device.
+- **Tab labels are tighter in Arabic.** The two longest section names run about 44 to 48pt at 9pt in a cell that is screen width over six. They fit from a 375pt screen up. At the label role's 1.4x Dynamic Type cap they ellipsize below roughly 400pt, which English already does too, so Arabic reaches an existing ceiling slightly sooner rather than introducing a new one.
 - **iOS pull-to-refresh**: the native `RefreshControl` threshold may not exactly match the 88pt sweep the Skia needle is mapped to, so a refresh can start with the needle slightly short of full sweep. Wants calibration on a real phone.
 - **Severity dial**: it takes the sheet's content-panning gesture via a `waitFor` relation. It typechecks and is grounded in gorhom's source, but the feel has not been driven by a finger.
 - Deleting the **only** service backing a reminder leaves that rule on its now-stale anchor (accepted tradeoff: the alternative wipes any rule added for work done before the app was, which has no backing record).

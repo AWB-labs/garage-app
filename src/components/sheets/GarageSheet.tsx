@@ -11,6 +11,7 @@ import { BackHandler, View } from 'react-native';
 import type { GestureType } from 'react-native-gesture-handler';
 import { Easing, ReduceMotion } from 'react-native-reanimated';
 
+import { useT } from '@/i18n';
 import { durations, radius, space, useMotion, useTheme } from '@/theme';
 import { AppText, Icon, PressableScale } from '@/components/ui';
 
@@ -72,6 +73,7 @@ export const GarageSheet = React.forwardRef<GarageSheetHandle, GarageSheetProps>
   ref
 ) {
   const modalRef = React.useRef<BottomSheetModal>(null);
+  const t = useT();
   const { colors } = useTheme();
   const { reduced, springs } = useMotion();
 
@@ -155,9 +157,14 @@ export const GarageSheet = React.forwardRef<GarageSheetHandle, GarageSheetProps>
               marginBottom: space.xl,
             }}
           >
-            <AppText variant="displayL">{title}</AppText>
+            {/* flex:1 so a longer title wraps instead of pushing the close
+                button off the end. RN gives a Text flexShrink 0, and Arabic
+                titles run longer than the English ones this was sized against. */}
+            <AppText variant="displayL" style={{ flex: 1 }}>
+              {title}
+            </AppText>
             <PressableScale
-              accessibilityLabel="Close"
+              accessibilityLabel={t('common.close')}
               onPress={() => modalRef.current?.dismiss()}
               style={{ padding: space.sm }}
             >

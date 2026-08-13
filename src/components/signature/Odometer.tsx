@@ -14,13 +14,16 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { AppText } from '@/components/ui';
+import { useT } from '@/i18n';
+import { unitLabel } from '@/lib/labels';
+import type { DistanceUnit } from '@/lib/types';
 import { durations, fonts, haptic, numHeroSize, space, springs, useMotion, useTheme } from '@/theme';
 
 export interface OdometerProps {
   /** Current reading in the display unit, already converted and rounded. */
   value: number;
-  /** Unit stamp, e.g. "km" or "mi". */
-  unit: string;
+  /** The person's distance unit. The stamp beside the numeral is translated here. */
+  unit: DistanceUnit;
 }
 
 /**
@@ -29,6 +32,11 @@ export interface OdometerProps {
  * spring with slight overshoot. One haptic tick fires when the
  * highest-order changed digit settles. One shared glow canvas sits behind
  * the whole row. Reduce motion: digits crossfade to their final values.
+ *
+ * The reading itself never mirrors. An odometer is an instrument: the strip
+ * runs 0-9, the most significant digit sits on the left, and the face is Chivo
+ * Mono in both languages. Only the unit stamp translates, and the cluster as a
+ * whole follows the language, which puts the numeral on the start edge.
  */
 
 /** Fixed cell metrics: every digit sits in the same box, so no tabular figures are needed. */
@@ -154,11 +162,14 @@ function StaticGlyph({ char, color, muted }: { char: string; color: string; mute
 export function Odometer({ value, unit }: OdometerProps) {
   const { colors } = useTheme();
   const { reduced } = useMotion();
+  const t = useT();
   const [row, setRow] = React.useState({ w: 0, h: 0 });
 
   const display = Math.max(0, Math.round(value));
   const grouped = groupDigits(display);
-  const unitWord = unit === 'km' ? 'kilometers' : unit === 'mi' ? 'miles' : unit;
+  const stamp = unitLabel(t, unit);
+  // Spoken, not stamped: a screen reader says the unit in full.
+  const unitWord = t(unit === 'km' ? 'domain.unit.kilometers' : 'domain.unit.miles');
 
   const registry = React.useRef(new Map<number, SharedValue<number>>());
   const register = React.useCallback<Register>((index, position) => {
@@ -237,7 +248,7 @@ export function Odometer({ value, unit }: OdometerProps) {
           pointerEvents="none"
           style={{
             position: 'absolute',
-            left: -GLOW_PAD,
+            start: -GLOW_PAD,
             top: -GLOW_PAD,
             width: row.w + GLOW_PAD * 2,
             height: row.h + GLOW_PAD * 2,
@@ -273,22 +284,28 @@ export function Odometer({ value, unit }: OdometerProps) {
         importantForAccessibility="no-hide-descendants"
         style={{ flexDirection: 'row', alignItems: 'flex-end' }}
       >
+        {/*
+          The digit block is its own ltr island. The row around it stays logical,
+          so the numeral sits on the start edge with the stamp after it, the same
+          order formatMileage writes. Inside the block the cells must not reverse:
+          that would print the reading backwards.
+        */}
         {reduced ? (
           <Animated.View
             key={display}
             entering={FadeIn.duration(durations.fade).reduceMotion(ReduceMotion.Never)}
             exiting={FadeOut.duration(durations.fade).reduceMotion(ReduceMotion.Never)}
-            style={{ flexDirection: 'row' }}
+            style={{ flexDirection: 'row', direction: 'ltr' }}
           >
             {grouped.split('').map((ch, i) => (
               <StaticGlyph key={i} char={ch} color={colors.text} muted={colors.textMuted} />
             ))}
           </Animated.View>
         ) : (
-          cells
+          <View style={{ flexDirection: 'row', direction: 'ltr' }}>{cells}</View>
         )}
-        <AppText variant="label" color="textMuted" style={{ marginLeft: space.sm, marginBottom: space.md }}>
-          {unit}
+        <AppText variant="label" color="textMuted" style={{ marginStart: space.sm, marginBottom: space.md }}>
+          {stamp}
         </AppText>
       </View>
     </View>

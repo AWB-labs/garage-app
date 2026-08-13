@@ -12,7 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Vehicle } from '@/lib/types';
-import { durations, radius, springs, useTheme } from '@/theme';
+import { durations, radius, springs, useDirection, useTheme } from '@/theme';
 import { CarSilhouette } from './CarSilhouette';
 
 export interface ExpandingHeroRequest {
@@ -35,12 +35,26 @@ const HERO_HEIGHT = 190;
  */
 export function ExpandingHero({ request, onDone }: { request: ExpandingHeroRequest; onDone: () => void }) {
   const { colors } = useTheme();
+  const { isRTL } = useDirection();
   const { width: screenWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const progress = useSharedValue(0);
   const opacity = useSharedValue(1);
 
   const targetY = insets.top + HEADER_HEIGHT;
+
+  /**
+   * Where the clone rests, measured from the start edge.
+   *
+   * `rect.x` came out of measureInWindow, which counts physical pixels from the
+   * physical left of the screen whichever way the screen reads. The clone is
+   * placed with `start` for the reason pinLeft exists (see src/theme/direction.ts):
+   * a physical `left` is rewritten into `start` under a natively RTL root, so it
+   * means opposite things on two phones and the clone would fly in from the
+   * wrong side. Under RTL the start edge is the right one, which is why the
+   * card's own width comes off the distance.
+   */
+  const restStart = isRTL ? screenWidth - request.rect.x - request.rect.width : request.rect.x;
 
   React.useEffect(() => {
     progress.value = withSpring(1, springs.settle, (finished) => {
@@ -60,7 +74,7 @@ export function ExpandingHero({ request, onDone }: { request: ExpandingHeroReque
 
   const style = useAnimatedStyle(() => ({
     position: 'absolute' as const,
-    left: interpolate(progress.value, [0, 1], [request.rect.x, 0]),
+    start: interpolate(progress.value, [0, 1], [restStart, 0]),
     top: interpolate(progress.value, [0, 1], [request.rect.y, targetY]),
     width: interpolate(progress.value, [0, 1], [request.rect.width, screenWidth]),
     height: interpolate(progress.value, [0, 1], [request.rect.height, HERO_HEIGHT]),

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { getSupabase } from '@/lib/supabase';
 import type { VehicleRole } from '@/lib/types';
 
@@ -58,15 +59,30 @@ export class SharingError extends Error {
 
 function client() {
   const supabase = getSupabase();
-  if (!supabase) throw new SharingError('Sharing needs the backend, which this build has no key for.');
+  if (!supabase) throw new SharingError(t('sharing.error.noBackend'));
   return supabase;
 }
 
+/**
+ * The line a person reads. Every one of these errors is shown as it is, so the
+ * sentences the sharing RPCs raise (supabase/migrations) are matched here and
+ * said in the reader's language: Postgres only speaks English, and it writes
+ * for whoever is reading a log.
+ *
+ * Anything unrecognised is passed through rather than flattened into one
+ * apology. A message we have not seen before is still more use than none, and
+ * the fallthrough is what keeps a change to the SQL from going silent.
+ */
 function readable(message: string): string {
   const m = message.toLowerCase();
   if (m.includes('network request failed') || m.includes('failed to fetch')) {
-    return 'Cannot reach the server. Sharing needs a connection.';
+    return t('sharing.error.offline');
   }
+  if (m.includes('not authenticated')) return t('sync.share.signedOut');
+  if (m.includes('role must be editor or viewer')) return t('sync.share.badRole');
+  if (m.includes('does not look like an email address')) return t('sync.share.badEmail');
+  if (m.includes('only the owner of a car can share it')) return t('sync.share.ownerOnly');
+  if (m.includes('you already have this car')) return t('sync.share.alreadyYours');
   return message;
 }
 
@@ -81,7 +97,7 @@ export async function listMembers(vehicleId: string): Promise<Member[]> {
   return (data ?? []).map((row) => ({
     userId: row.user_id,
     role: row.role,
-    email: row.profiles?.email ?? 'Unknown',
+    email: row.profiles?.email ?? t('sharing.unknownEmail'),
     displayName: row.profiles?.display_name ?? null,
   }));
 }

@@ -1,0 +1,216 @@
+import { defineStrings } from '../define';
+
+/**
+ * Every create/edit sheet: the car, a service record, a mileage reading, an
+ * issue, a note, a reminder.
+ *
+ * Sample placeholders that are pure digits ('2021', '62400', '10000', '6') stay
+ * as literals at the call site. Garage writes Western digits in both languages
+ * (DESIGN.md section 8), so there is nothing to translate, and putting a number
+ * in a translation table only invites somebody to change it.
+ *
+ * "Garage" in the reminder delete body names the app, so it stays Latin. VIN
+ * becomes رقم الهيكل, the term used at the counter, rather than the acronym.
+ */
+export const sheets = defineStrings({
+  en: {
+    // Shared across more than one sheet.
+    'sheets.action.saveChanges': 'Save changes',
+    'sheets.action.addPhoto': 'Add photo',
+    'sheets.field.mileage': 'Mileage',
+    'sheets.field.serviceName': 'Service name',
+    'sheets.field.serviceNamePlaceholder': 'Brake fluid',
+    'sheets.field.serviceNameError': 'Name the service first.',
+
+    // Car
+    'sheets.vehicle.add': 'Add car',
+    'sheets.vehicle.edit': 'Edit car',
+    'sheets.vehicle.changePhoto': 'Change photo',
+    'sheets.vehicle.studioImage': 'Use studio image',
+    'sheets.vehicle.make': 'Make',
+    'sheets.vehicle.makePlaceholder': 'BMW',
+    'sheets.vehicle.model': 'Model',
+    'sheets.vehicle.modelPlaceholder': '330i',
+    'sheets.vehicle.year': 'Year',
+    'sheets.vehicle.nickname': 'Nickname',
+    'sheets.vehicle.nicknamePlaceholder': 'The Daily',
+    'sheets.vehicle.plate': 'Plate',
+    'sheets.vehicle.platePlaceholder': 'STR 5301',
+    'sheets.vehicle.vin': 'VIN',
+    'sheets.vehicle.delete': 'Delete car',
+    'sheets.vehicle.makeError': 'Add the make first.',
+    'sheets.vehicle.modelError': 'Add the model first.',
+    'sheets.vehicle.yearError': 'Enter a year like 2021.',
+    'sheets.vehicle.mileageError': 'Enter the current odometer reading.',
+    'sheets.vehicle.deleteTitle': 'Delete this car?',
+    'sheets.vehicle.deleteBody':
+      '{name} and everything logged against it go, on every device. Anyone you shared it with loses it too.',
+
+    // Service
+    'sheets.service.log': 'Log service',
+    'sheets.service.edit': 'Edit service',
+    'sheets.service.resolves': 'Saving marks "{title}" as fixed.',
+    'sheets.service.type': 'Type',
+    'sheets.service.resetsReminder': 'Resets the {label} reminder.',
+    'sheets.service.date': 'Date',
+    'sheets.service.dateA11y': 'Date: {date}',
+    'sheets.service.cost': 'Cost',
+    'sheets.service.shop': 'Shop',
+    'sheets.service.notes': 'Notes',
+    'sheets.service.notesPlaceholder': 'Parts, brands, anything worth remembering',
+    'sheets.service.receipts': 'Receipts',
+    'sheets.service.receiptPhoto': 'Receipt photo {index}',
+    'sheets.service.removeReceipt': 'Remove receipt photo {index}',
+    'sheets.service.mileageError': 'Enter the odometer at service time.',
+    'sheets.service.costError': 'Enter a cost like 1450.',
+    'sheets.service.photoError': "Couldn't open your photo library. Try again.",
+    'sheets.service.delete': 'Delete service',
+    'sheets.service.deleteBody': "Removes this record from the car's history. This can't be undone.",
+    'sheets.service.deleteA11y': 'Delete this {label} record',
+
+    // Mileage
+    'sheets.mileage.update': 'Update mileage',
+    'sheets.mileage.current': 'Current',
+    'sheets.mileage.currentA11y': 'Current, {value}',
+    'sheets.mileage.newReading': 'New reading',
+    'sheets.mileage.quickAdd': 'Add {amount} {unit}',
+    'sheets.mileage.error': 'Enter the odometer reading.',
+    'sheets.mileage.belowCurrent': "That's below the current {value}.",
+
+    // Issue
+    'sheets.issue.report': 'Report issue',
+    'sheets.issue.edit': 'Edit issue',
+    'sheets.issue.title': 'Title',
+    'sheets.issue.titlePlaceholder': 'Grinding when braking',
+    'sheets.issue.titleError': 'Add a title first.',
+    'sheets.issue.description': "What's happening",
+    'sheets.issue.descriptionPlaceholder':
+      'When it started, when it shows up, what it sounds like',
+    'sheets.issue.severity': 'Severity',
+    'sheets.issue.photos': 'Photos',
+    'sheets.issue.photo': 'Photo {index}',
+    'sheets.issue.removePhoto': 'Remove photo {index}',
+    'sheets.issue.addPhotos': 'Add photos',
+    'sheets.issue.photoError': "Couldn't open your photos. Try again.",
+
+    // Note
+    'sheets.note.add': 'Add note',
+    'sheets.note.edit': 'Edit note',
+    'sheets.note.save': 'Save note',
+    'sheets.note.label': 'Note',
+    'sheets.note.placeholder': 'Anything worth remembering about this car',
+    'sheets.note.error': 'Write the note first.',
+
+    // Reminder
+    'sheets.reminder.add': 'Add reminder',
+    'sheets.reminder.edit': 'Edit reminder',
+    'sheets.reminder.service': 'Service',
+    'sheets.reminder.every': 'Every',
+    'sheets.reminder.andOrEvery': 'And / or every',
+    'sheets.reminder.months': 'months',
+    'sheets.reminder.hint':
+      'Counted from the last time this service was logged. Logging a matching service resets it automatically.',
+    'sheets.reminder.intervalError': 'Set a distance or time interval, or both.',
+    'sheets.reminder.distanceError': 'Enter a distance like 10000.',
+    'sheets.reminder.monthsError': 'Enter months like 6.',
+    'sheets.reminder.delete': 'Delete reminder',
+    'sheets.reminder.deleteBody': 'Garage stops tracking this service. Logged history stays.',
+    'sheets.reminder.deleteA11y': 'Delete the {label} reminder',
+  },
+  ar: {
+    'sheets.action.saveChanges': 'حفظ التغييرات',
+    'sheets.action.addPhoto': 'إضافة صورة',
+    'sheets.field.mileage': 'العداد',
+    'sheets.field.serviceName': 'اسم الصيانة',
+    'sheets.field.serviceNamePlaceholder': 'زيت الفرامل',
+    'sheets.field.serviceNameError': 'اكتب اسم الصيانة أولًا.',
+
+    'sheets.vehicle.add': 'إضافة سيارة',
+    'sheets.vehicle.edit': 'تعديل السيارة',
+    'sheets.vehicle.changePhoto': 'تغيير الصورة',
+    'sheets.vehicle.studioImage': 'استخدام صورة الاستوديو',
+    'sheets.vehicle.make': 'الماركة',
+    'sheets.vehicle.makePlaceholder': 'BMW',
+    'sheets.vehicle.model': 'الموديل',
+    'sheets.vehicle.modelPlaceholder': '330i',
+    'sheets.vehicle.year': 'سنة الصنع',
+    'sheets.vehicle.nickname': 'اللقب',
+    'sheets.vehicle.nicknamePlaceholder': 'اليومية',
+    'sheets.vehicle.plate': 'رقم اللوحة',
+    'sheets.vehicle.platePlaceholder': 'STR 5301',
+    'sheets.vehicle.vin': 'رقم الهيكل',
+    'sheets.vehicle.delete': 'حذف السيارة',
+    'sheets.vehicle.makeError': 'أضف الماركة أولًا.',
+    'sheets.vehicle.modelError': 'أضف الموديل أولًا.',
+    'sheets.vehicle.yearError': 'أدخل سنة مثل 2021.',
+    'sheets.vehicle.mileageError': 'أدخل قراءة العداد الحالية.',
+    'sheets.vehicle.deleteTitle': 'حذف هذه السيارة؟',
+    'sheets.vehicle.deleteBody':
+      'تُحذف {name} وكل ما سُجل عليها من كل جهاز. وكل من شاركتها معه يفقدها أيضًا.',
+
+    'sheets.service.log': 'تسجيل صيانة',
+    'sheets.service.edit': 'تعديل الصيانة',
+    'sheets.service.resolves': 'الحفظ يعلّم «{title}» على أنها مُصلَحة.',
+    'sheets.service.type': 'النوع',
+    'sheets.service.resetsReminder': 'يعيد ضبط تذكير {label}.',
+    'sheets.service.date': 'التاريخ',
+    'sheets.service.dateA11y': 'التاريخ: {date}',
+    'sheets.service.cost': 'التكلفة',
+    'sheets.service.shop': 'الورشة',
+    'sheets.service.notes': 'ملاحظات',
+    'sheets.service.notesPlaceholder': 'القطع، الماركات، أي شيء يستحق التذكر',
+    'sheets.service.receipts': 'الإيصالات',
+    'sheets.service.receiptPhoto': 'صورة إيصال {index}',
+    'sheets.service.removeReceipt': 'إزالة صورة الإيصال {index}',
+    'sheets.service.mileageError': 'أدخل قراءة العداد وقت الصيانة.',
+    'sheets.service.costError': 'أدخل تكلفة مثل 1450.',
+    'sheets.service.photoError': 'تعذّر فتح مكتبة الصور. حاول مرة أخرى.',
+    'sheets.service.delete': 'حذف الصيانة',
+    'sheets.service.deleteBody': 'يُحذف هذا السجل من تاريخ السيارة. لا يمكن التراجع عن ذلك.',
+    'sheets.service.deleteA11y': 'حذف سجل {label} هذا',
+
+    'sheets.mileage.update': 'تحديث العداد',
+    'sheets.mileage.current': 'الحالي',
+    'sheets.mileage.currentA11y': 'الحالي، {value}',
+    'sheets.mileage.newReading': 'القراءة الجديدة',
+    'sheets.mileage.quickAdd': 'أضف {amount} {unit}',
+    'sheets.mileage.error': 'أدخل قراءة العداد.',
+    'sheets.mileage.belowCurrent': 'هذه أقل من القراءة الحالية {value}.',
+
+    'sheets.issue.report': 'الإبلاغ عن مشكلة',
+    'sheets.issue.edit': 'تعديل المشكلة',
+    'sheets.issue.title': 'العنوان',
+    'sheets.issue.titlePlaceholder': 'صوت احتكاك عند الفرملة',
+    'sheets.issue.titleError': 'أضف عنوانًا أولًا.',
+    'sheets.issue.description': 'ما الذي يحدث',
+    'sheets.issue.descriptionPlaceholder': 'متى بدأت، ومتى تظهر، وكيف يبدو صوتها',
+    'sheets.issue.severity': 'الخطورة',
+    'sheets.issue.photos': 'الصور',
+    'sheets.issue.photo': 'صورة {index}',
+    'sheets.issue.removePhoto': 'إزالة الصورة {index}',
+    'sheets.issue.addPhotos': 'إضافة صور',
+    'sheets.issue.photoError': 'تعذّر فتح الصور. حاول مرة أخرى.',
+
+    'sheets.note.add': 'إضافة ملاحظة',
+    'sheets.note.edit': 'تعديل الملاحظة',
+    'sheets.note.save': 'حفظ الملاحظة',
+    'sheets.note.label': 'ملاحظة',
+    'sheets.note.placeholder': 'أي شيء يستحق التذكر عن هذه السيارة',
+    'sheets.note.error': 'اكتب الملاحظة أولًا.',
+
+    'sheets.reminder.add': 'إضافة تذكير',
+    'sheets.reminder.edit': 'تعديل التذكير',
+    'sheets.reminder.service': 'الصيانة',
+    'sheets.reminder.every': 'كل',
+    'sheets.reminder.andOrEvery': 'و/أو كل',
+    'sheets.reminder.months': 'شهور',
+    'sheets.reminder.hint':
+      'يُحسب من آخر مرة سُجلت فيها هذه الصيانة. تسجيل صيانة مطابقة يعيد ضبطه تلقائيًا.',
+    'sheets.reminder.intervalError': 'حدد فاصل مسافة أو فاصلًا زمنيًا، أو كليهما.',
+    'sheets.reminder.distanceError': 'أدخل مسافة مثل 10000.',
+    'sheets.reminder.monthsError': 'أدخل عدد الشهور مثل 6.',
+    'sheets.reminder.delete': 'حذف التذكير',
+    'sheets.reminder.deleteBody': 'يتوقف Garage عن متابعة هذه الصيانة. وتبقى الصيانات المسجَّلة.',
+    'sheets.reminder.deleteA11y': 'حذف تذكير {label}',
+  },
+});

@@ -1,7 +1,9 @@
 import { format, startOfMonth, subMonths } from 'date-fns';
+import type { Locale } from 'date-fns';
 
+import type { TFunction } from '@/i18n';
+import { serviceLabel } from './labels';
 import type { ServiceRecord, ServiceType } from './types';
-import { serviceLabel } from './types';
 
 export interface MonthSpend {
   /** 'yyyy-MM'. */
@@ -28,13 +30,20 @@ export function totalSpent(services: ServiceRecord[]): number {
 }
 
 /** Last `months` calendar months including the current one, oldest first. */
-export function spendByMonth(services: ServiceRecord[], months = 12, now: Date = new Date()): MonthSpend[] {
+export function spendByMonth(
+  services: ServiceRecord[],
+  locale: Locale,
+  months = 12,
+  now: Date = new Date()
+): MonthSpend[] {
   const buckets: MonthSpend[] = [];
   const index = new Map<string, MonthSpend>();
   for (let i = months - 1; i >= 0; i--) {
     const d = startOfMonth(subMonths(now, i));
+    // The bucket key stays locale-free: it is an identity, not copy. Only the
+    // label is localized, or the map lookup below stops matching.
     const key = format(d, 'yyyy-MM');
-    const bucket: MonthSpend = { month: key, label: format(d, 'MMM'), total: 0 };
+    const bucket: MonthSpend = { month: key, label: format(d, 'MMM', { locale }), total: 0 };
     buckets.push(bucket);
     index.set(key, bucket);
   }
@@ -59,10 +68,10 @@ export function servicesPerYear(services: ServiceRecord[]): YearCount[] {
 }
 
 /** Spend grouped by service type, largest first. Custom types group by their label. */
-export function costByType(services: ServiceRecord[]): TypeSpend[] {
+export function costByType(services: ServiceRecord[], t: TFunction): TypeSpend[] {
   const byKey = new Map<string, TypeSpend>();
   for (const s of services) {
-    const label = serviceLabel(s.type, s.customLabel);
+    const label = serviceLabel(t, s.type, s.customLabel);
     const key = `${s.type}:${label}`;
     const entry = byKey.get(key) ?? { type: s.type, label, total: 0, count: 0 };
     entry.total += s.cost ?? 0;

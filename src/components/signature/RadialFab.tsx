@@ -11,8 +11,20 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { useT } from '@/i18n';
 import { useSheetsStore, type SheetRequest } from '@/stores/sheets';
-import { durations, haptic, radius, space, springs, useMotion, useTheme } from '@/theme';
+import {
+  durations,
+  haptic,
+  pinLeft,
+  pinRight,
+  radius,
+  space,
+  springs,
+  useDirection,
+  useMotion,
+  useTheme,
+} from '@/theme';
 import { AppText, Icon, Portal, PressableScale, type IconName } from '@/components/ui';
 
 export interface RadialFabProps {
@@ -41,18 +53,29 @@ const ACTION_SIZE = 48;
 const ROW_GAP = space.md;
 const ROW_PITCH = ACTION_SIZE + ROW_GAP;
 
+/**
+ * Narrowed to the four keys this component actually uses, rather than the whole
+ * StringKey union: `t` derives its parameter list from the key, and a wide union
+ * would make every one of these labels look like it takes placeholders.
+ */
+type QuickActionKey =
+  | 'dashboard.action.logService'
+  | 'dashboard.action.updateMileage'
+  | 'dashboard.action.reportIssue'
+  | 'dashboard.action.addNote';
+
 interface QuickAction {
   icon: IconName;
-  label: string;
+  label: QuickActionKey;
   sheet: (vehicleId: string) => SheetRequest;
 }
 
 /** Nearest the lamp first: the actions rise in this order. */
 const ACTIONS: QuickAction[] = [
-  { icon: 'wrench', label: 'Log service', sheet: (vehicleId) => ({ kind: 'logService', vehicleId }) },
-  { icon: 'odometer', label: 'Update mileage', sheet: (vehicleId) => ({ kind: 'updateMileage', vehicleId }) },
-  { icon: 'alert', label: 'Report issue', sheet: (vehicleId) => ({ kind: 'reportIssue', vehicleId }) },
-  { icon: 'note', label: 'Add note', sheet: (vehicleId) => ({ kind: 'note', vehicleId }) },
+  { icon: 'wrench', label: 'dashboard.action.logService', sheet: (vehicleId) => ({ kind: 'logService', vehicleId }) },
+  { icon: 'odometer', label: 'dashboard.action.updateMileage', sheet: (vehicleId) => ({ kind: 'updateMileage', vehicleId }) },
+  { icon: 'alert', label: 'dashboard.action.reportIssue', sheet: (vehicleId) => ({ kind: 'reportIssue', vehicleId }) },
+  { icon: 'note', label: 'dashboard.action.addNote', sheet: (vehicleId) => ({ kind: 'note', vehicleId }) },
 ];
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -117,8 +140,22 @@ const ActionRow = React.memo(function ActionRow({
   onPress,
 }: ActionRowProps) {
   const { colors } = useTheme();
+  const { isRTL } = useDirection();
+  const t = useT();
   /** Distance this row travels up out of the lamp. */
   const rise = (index + 1) * ROW_PITCH;
+
+  /**
+   * The row hangs off the edge the lamp sits on, which is the screen's right in
+   * English and its left in Arabic. measureInWindow counts from the physical
+   * left either way, so the offset is a different number per direction while
+   * the edge is the same one: the row's logical end. Yoga puts the last child
+   * on that end too, so the round button always lands over the lamp and the
+   * label always runs away from it.
+   */
+  const lampEdge = isRTL
+    ? pinLeft(isRTL, fabX)
+    : pinRight(isRTL, windowWidth - (fabX + FAB_SIZE));
 
   const bloom = useAnimatedStyle(() => {
     if (reduced) {
@@ -144,14 +181,14 @@ const ActionRow = React.memo(function ActionRow({
       style={[
         {
           position: 'absolute',
-          // Right-aligned to the lamp, so every row shares one clean edge.
-          right: windowWidth - (fabX + FAB_SIZE),
           top: fabY + (FAB_SIZE - ACTION_SIZE) / 2 - rise,
           height: ACTION_SIZE,
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.sm,
         },
+        // Aligned to the lamp, so every row shares one clean edge.
+        lampEdge,
         bloom,
       ]}
     >
@@ -169,11 +206,11 @@ const ActionRow = React.memo(function ActionRow({
         }}
       >
         <AppText variant="label" color="text" numberOfLines={1}>
-          {action.label}
+          {t(action.label)}
         </AppText>
       </View>
       <PressableScale
-        accessibilityLabel={action.label}
+        accessibilityLabel={t(action.label)}
         onPress={onPress}
         style={{
           width: ACTION_SIZE,
@@ -195,6 +232,8 @@ const ActionRow = React.memo(function ActionRow({
 export function RadialFab({ vehicleId }: RadialFabProps) {
   const { colors } = useTheme();
   const { reduced } = useMotion();
+  const { isRTL } = useDirection();
+  const t = useT();
   const openSheet = useSheetsStore((s) => s.open);
   const { width: windowWidth } = useWindowDimensions();
 
@@ -293,7 +332,12 @@ export function RadialFab({ vehicleId }: RadialFabProps) {
         importantForAccessibility={mounted ? 'no-hide-descendants' : 'auto'}
         style={{ opacity: mounted ? 0 : 1 }}
       >
-        <FabCircle label="Quick actions" expanded={false} progress={progress} onPress={openBloom} />
+        <FabCircle
+          label={t('dashboard.quickActions')}
+          expanded={false}
+          progress={progress}
+          onPress={openBloom}
+        />
       </View>
       {mounted && anchor ? (
         <Portal id="radial-fab-bloom" modal>
@@ -314,7 +358,7 @@ export function RadialFab({ vehicleId }: RadialFabProps) {
           >
             <AnimatedPressable
               accessibilityRole="button"
-              accessibilityLabel="Close quick actions"
+              accessibilityLabel={t('dashboard.quickActions.close')}
               onPress={() => closeBloom()}
               style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]}
             />
@@ -334,9 +378,12 @@ export function RadialFab({ vehicleId }: RadialFabProps) {
                 }}
               />
             ))}
-            <View style={{ position: 'absolute', left: anchor.x, top: anchor.y }}>
+            {/* The portal's copy of the lamp has to sit exactly on the real one,
+                and anchor.x is a physical measurement: pinLeft names the edge
+                that means "physical left" in whichever direction is running. */}
+            <View style={[{ position: 'absolute', top: anchor.y }, pinLeft(isRTL, anchor.x)]}>
               <FabCircle
-                label="Close quick actions"
+                label={t('dashboard.quickActions.close')}
                 expanded
                 progress={progress}
                 onPress={() => closeBloom()}

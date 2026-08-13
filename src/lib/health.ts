@@ -1,3 +1,4 @@
+import type { TFunction } from '@/i18n';
 import type { ReminderStatus } from './reminders';
 import type { Issue, IssueSeverity } from './types';
 
@@ -19,14 +20,28 @@ const MONITORING_ISSUE_POINTS: Record<IssueSeverity, number> = { low: 2, medium:
  * Car health: 100 minus penalties for overdue and due-soon reminders and
  * unresolved issues, floored at 5 so the gauge never reads dead.
  */
-export function healthScore(reminderStatuses: ReminderStatus[], issues: Issue[]): HealthBreakdown {
+export function healthScore(
+  reminderStatuses: ReminderStatus[],
+  issues: Issue[],
+  t: TFunction
+): HealthBreakdown {
   const deductions: HealthDeduction[] = [];
 
   for (const status of reminderStatuses) {
+    // One whole template per state, never the state word concatenated onto the
+    // label. The two languages join those pieces in opposite orders, and gluing
+    // a Latin word onto an Arabic phrase also hands the placement to the bidi
+    // algorithm rather than to us.
     if (status.state === 'overdue') {
-      deductions.push({ label: `${status.label} overdue`, points: 20 });
+      deductions.push({
+        label: t('dashboard.health.deductionOverdue', { label: status.label }),
+        points: 20,
+      });
     } else if (status.state === 'dueSoon') {
-      deductions.push({ label: `${status.label} due soon`, points: 7 });
+      deductions.push({
+        label: t('dashboard.health.deductionDueSoon', { label: status.label }),
+        points: 7,
+      });
     }
   }
 

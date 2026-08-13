@@ -14,8 +14,9 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { CarHeader } from '@/components/CarHeader';
+import { useT } from '@/i18n';
+import { severityLabel, statusLabel } from '@/lib/labels';
 import type { Issue, IssueSeverity } from '@/lib/types';
-import { ISSUE_SEVERITY_LABELS, ISSUE_STATUS_LABELS } from '@/lib/types';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
 import { useSheetsStore } from '@/stores/sheets';
@@ -73,9 +74,10 @@ const CriticalPulse = React.memo(function CriticalPulse() {
 /** Photo count chip, sized and shaped like a Pill. */
 function PhotoChip({ count }: { count: number }) {
   const { colors } = useTheme();
+  const t = useT();
   return (
     <View
-      accessibilityLabel={`${count} ${count === 1 ? 'photo' : 'photos'}`}
+      accessibilityLabel={t('issues.photoCount', { count })}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -98,6 +100,7 @@ function PhotoChip({ count }: { count: number }) {
 /** Quiet mono subheader for the fixed group, sitting on a hairline. */
 function FixedSubheader() {
   const { colors } = useTheme();
+  const t = useT();
   return (
     <View
       accessibilityRole="header"
@@ -110,7 +113,7 @@ function FixedSubheader() {
       }}
     >
       <AppText variant="label" color="textMuted">
-        Fixed
+        {statusLabel(t, 'fixed')}
       </AppText>
     </View>
   );
@@ -124,12 +127,17 @@ const IssueCard = React.memo(function IssueCard({
   onPress: (issue: Issue) => void;
 }) {
   const { colors } = useTheme();
+  const t = useT();
   const fixed = issue.status === 'fixed';
   const critical = issue.severity === 'critical' && !fixed;
   return (
     <Card
       onPress={() => onPress(issue)}
-      accessibilityLabel={`${issue.title}. ${ISSUE_SEVERITY_LABELS[issue.severity]} severity, ${ISSUE_STATUS_LABELS[issue.status]}.`}
+      accessibilityLabel={t('issues.cardA11y', {
+        title: issue.title,
+        severity: severityLabel(t, issue.severity),
+        status: statusLabel(t, issue.status),
+      })}
       style={[{ marginBottom: space.md }, critical && { borderColor: colors.danger }, fixed && { opacity: 0.92 }]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -157,6 +165,7 @@ export default function IssuesScreen() {
   const issues = useGarageStore((s) => s.issues);
   const openSheet = useSheetsStore((s) => s.open);
   const motion = useMotion();
+  const t = useT();
 
   const vehicleId = vehicle?.id ?? '';
 
@@ -181,10 +190,11 @@ export default function IssuesScreen() {
 
   const entranceOver = React.useRef(false);
   React.useEffect(() => {
-    const t = setTimeout(() => {
+    // Named `timer`, not `t`: `t` is the translator everywhere else in this file.
+    const timer = setTimeout(() => {
       entranceOver.current = true;
     }, ENTRANCE_WINDOW_MS);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, []);
 
   const report = React.useCallback(
@@ -245,11 +255,15 @@ export default function IssuesScreen() {
             style={{ marginBottom: space.md }}
           >
             <SectionHeader
-              overline="Problems"
-              title="Issues"
+              overline={t('issues.overline')}
+              title={t('nav.issues')}
               accessory={
                 openCount > 0 ? (
-                  <AppText variant="numM" color="textMuted" accessibilityLabel={`${openCount} open`}>
+                  <AppText
+                    variant="numM"
+                    color="textMuted"
+                    accessibilityLabel={t('issues.openCount', { count: openCount })}
+                  >
                     {openCount}
                   </AppText>
                 ) : undefined
@@ -260,16 +274,16 @@ export default function IssuesScreen() {
         ListEmptyComponent={
           <EmptyState
             icon="check"
-            title="No issues"
-            body="When something feels off, report it here so it does not get forgotten."
-            actionLabel="Report issue"
+            title={t('issues.empty.title')}
+            body={t('issues.empty.body')}
+            actionLabel={t('issues.report')}
             onAction={report}
           />
         }
         ListFooterComponent={
           rows.length > 0 ? (
             <View style={{ marginTop: space.sm }}>
-              <Button label="Report issue" icon="plus" onPress={report} full />
+              <Button label={t('issues.report')} icon="plus" onPress={report} full />
             </View>
           ) : null
         }

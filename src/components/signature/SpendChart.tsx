@@ -1,4 +1,4 @@
-import { Canvas, Rect } from '@shopify/react-native-skia';
+import { Canvas, Group, Rect, vec } from '@shopify/react-native-skia';
 import { format } from 'date-fns';
 import React from 'react';
 import { View } from 'react-native';
@@ -10,9 +10,10 @@ import {
 } from 'react-native-reanimated';
 
 import { AppText, Icon } from '@/components/ui';
+import { useDateLocale, useLanguage, useT, type Language } from '@/i18n';
 import { formatMoney } from '@/lib/format';
 import type { MonthSpend } from '@/lib/stats';
-import { radius, space, springs, useMotion, useTheme } from '@/theme';
+import { radius, space, springs, useDirection, useMotion, useTheme } from '@/theme';
 
 /** Drawing-area height. Bars grow from the baseline toward a small headroom under the max readout. */
 const CHART_HEIGHT = 148;
@@ -71,15 +72,36 @@ export interface SpendChartProps {
 }
 
 /**
+ * The mark under a bar.
+ *
+ * English takes the month's initial. Arabic cannot: يناير, يونيو and يوليو all
+ * open on the same letter, and so do أبريل, أغسطس and أكتوبر, which would leave
+ * eight of the twelve months indistinguishable. The number comes off the bucket
+ * key, which lib/stats keeps locale free because it is an identity, not copy.
+ */
+function monthTick(bucket: MonthSpend, language: Language): string {
+  return language === 'ar' ? String(Number(bucket.month.slice(5))) : bucket.label.slice(0, 1);
+}
+
+/**
  * Honest spend bars: one Skia canvas, no tooltips, the max value stamped at
  * the axis top and month initials as plain text under the canvas. Bars grow
  * in with staggered springs driven by ONE progress shared value; the chart
  * renders instantly under reduce motion. Decorative for accessibility: a
  * preceding text line carries the summary.
+ *
+ * Months run from the start edge to the end edge, so in Arabic the oldest month
+ * sits on the right. Yoga already reverses the row of tick labels; the canvas
+ * has no direction of its own, so the drawing is mirrored to match it. Only the
+ * drawing: the labels stay upright, because a mirrored numeral is not a numeral.
  */
 export function SpendChart({ data, currency }: SpendChartProps) {
   const { colors } = useTheme();
   const { reduced } = useMotion();
+  const { mirror } = useDirection();
+  const t = useT();
+  const language = useLanguage();
+  const locale = useDateLocale();
   const [width, setWidth] = React.useState(0);
 
   const progress = useSharedValue(reduced ? 1 : 0);
@@ -95,7 +117,7 @@ export function SpendChart({ data, currency }: SpendChartProps) {
     return (
       <View
         accessible
-        accessibilityLabel="No costs logged in the last year."
+        accessibilityLabel={t('stats.spend.empty')}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
@@ -110,7 +132,7 @@ export function SpendChart({ data, currency }: SpendChartProps) {
       >
         <Icon name="stats" size={18} color={colors.textMuted} />
         <AppText variant="small" color="textSecondary">
-          No costs logged in the last year.
+          {t('stats.spend.empty')}
         </AppText>
       </View>
     );
@@ -118,8 +140,12 @@ export function SpendChart({ data, currency }: SpendChartProps) {
 
   const windowTotal = data.reduce((sum, bucket) => sum + bucket.total, 0);
   const peak = data.reduce((best, bucket) => (bucket.total > best.total ? bucket : best));
-  const peakName = format(new Date(`${peak.month}-01T00:00:00`), 'MMMM');
-  const summary = `${formatMoney(windowTotal, currency)} in the last ${data.length} months, highest in ${peakName}.`;
+  const peakName = format(new Date(`${peak.month}-01T00:00:00`), 'MMMM', { locale });
+  const summary = t('stats.spend.summary', {
+    total: formatMoney(windowTotal, currency, t, language),
+    count: data.length,
+    month: peakName,
+  });
 
   const count = data.length;
   const cellW = width > 0 ? width / count : 0;
@@ -134,7 +160,7 @@ export function SpendChart({ data, currency }: SpendChartProps) {
       </AppText>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-          {formatMoney(max, currency)}
+          {formatMoney(max, currency, t, language)}
         </AppText>
         <View
           style={{ height: CHART_HEIGHT }}
@@ -142,22 +168,24 @@ export function SpendChart({ data, currency }: SpendChartProps) {
         >
           {width > 0 ? (
             <Canvas style={{ width, height: CHART_HEIGHT }}>
-              {data.map((bucket, index) => (
-                <Bar
-                  key={bucket.month}
-                  progress={progress}
-                  index={index}
-                  count={count}
-                  x={index * cellW + (cellW - barW) / 2}
-                  width={barW}
-                  ratio={bucket.total / max}
-                  baseY={baseY}
-                  maxHeight={maxBarH}
-                  minHeight={space.xs2}
-                  color={index === count - 1 ? colors.accent : colors.accentDim}
-                />
-              ))}
-              <Rect x={0} y={baseY} width={width} height={1} color={colors.hairline} />
+              <Group transform={mirror} origin={vec(width / 2, 0)}>
+                {data.map((bucket, index) => (
+                  <Bar
+                    key={bucket.month}
+                    progress={progress}
+                    index={index}
+                    count={count}
+                    x={index * cellW + (cellW - barW) / 2}
+                    width={barW}
+                    ratio={bucket.total / max}
+                    baseY={baseY}
+                    maxHeight={maxBarH}
+                    minHeight={space.xs2}
+                    color={index === count - 1 ? colors.accent : colors.accentDim}
+                  />
+                ))}
+                <Rect x={0} y={baseY} width={width} height={1} color={colors.hairline} />
+              </Group>
             </Canvas>
           ) : null}
         </View>
@@ -165,7 +193,7 @@ export function SpendChart({ data, currency }: SpendChartProps) {
           {data.map((bucket, index) => (
             <View key={bucket.month} style={{ flex: 1, alignItems: 'center' }}>
               <AppText variant="label" color={index === count - 1 ? 'accentText' : 'textMuted'}>
-                {bucket.label.slice(0, 1)}
+                {monthTick(bucket, language)}
               </AppText>
             </View>
           ))}

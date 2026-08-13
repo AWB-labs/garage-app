@@ -11,16 +11,13 @@ import { HealthGauge } from '@/components/signature/HealthGauge';
 import { Odometer } from '@/components/signature/Odometer';
 import { RadialFab } from '@/components/signature/RadialFab';
 import { AppText, Card, Icon, Pill, ReminderPill, Screen } from '@/components/ui';
+import { useT, type TFunction } from '@/i18n';
 import { resolveCarImage } from '@/lib/carImage';
-import { formatMileage, kmToDisplay } from '@/lib/format';
+import { kmToDisplay } from '@/lib/format';
 import { healthScore } from '@/lib/health';
-import {
-  REMINDER_STATE_LABELS,
-  reminderStatus,
-  sortByUrgency,
-  type ReminderStatus,
-} from '@/lib/reminders';
-import type { DistanceUnit } from '@/lib/types';
+import { reminderStateLabel } from '@/lib/labels';
+import { reminderStatus, sortByUrgency, type ReminderStatus } from '@/lib/reminders';
+import { useFormat, type Formatters } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
@@ -53,10 +50,12 @@ const DotMatrix = React.memo(function DotMatrix({
     }
     return p;
   }, [width, height]);
+  // The grid is symmetric about both axes, so there is nothing to mirror under
+  // RTL: only the pinning edge has to stop being a physical one.
   return (
     <Canvas
       pointerEvents="none"
-      style={{ position: 'absolute', left: 0, top: 0, width, height, opacity: 0.5 }}
+      style={{ position: 'absolute', start: 0, top: 0, width, height, opacity: 0.5 }}
     >
       <Path path={path} color={color} />
     </Canvas>
@@ -64,17 +63,21 @@ const DotMatrix = React.memo(function DotMatrix({
 });
 
 /** "1,000 km or 10 days left", or "Overdue by 35 days". */
-function dueCopy(status: ReminderStatus, unit: DistanceUnit): string {
-  const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
+function dueCopy(status: ReminderStatus, t: TFunction, f: Formatters): string {
+  const days = (n: number) => t('dashboard.due.days', { count: n });
   if (status.state === 'overdue') {
-    if (status.daysLeft != null && status.daysLeft < 0) return `Overdue by ${days(-status.daysLeft)}`;
-    if (status.kmLeft != null && status.kmLeft < 0) return `Overdue by ${formatMileage(-status.kmLeft, unit)}`;
-    return 'Overdue';
+    if (status.daysLeft != null && status.daysLeft < 0)
+      return t('dashboard.due.overdueBy', { amount: days(-status.daysLeft) });
+    if (status.kmLeft != null && status.kmLeft < 0)
+      return t('dashboard.due.overdueBy', { amount: f.distance(-status.kmLeft) });
+    return t('domain.reminder.overdue');
   }
   const parts: string[] = [];
-  if (status.kmLeft != null && status.kmLeft >= 0) parts.push(formatMileage(status.kmLeft, unit));
+  if (status.kmLeft != null && status.kmLeft >= 0) parts.push(f.distance(status.kmLeft));
   if (status.daysLeft != null && status.daysLeft >= 0) parts.push(days(status.daysLeft));
-  return parts.length > 0 ? `${parts.join(' or ')} left` : 'Scheduled';
+  return parts.length > 0
+    ? t('dashboard.due.left', { parts: parts.join(` ${t('dashboard.due.or')} `) })
+    : t('dashboard.due.scheduled');
 }
 
 export default function DashboardScreen() {
@@ -83,6 +86,8 @@ export default function DashboardScreen() {
   const issues = useGarageStore((s) => s.issues);
   const unit = useSettingsStore((s) => s.unit);
   const carImageKey = useSettingsStore((s) => s.carImageKey);
+  const t = useT();
+  const f = useFormat();
   const { colors } = useTheme();
   const { reduced, stagger, fadeDuration } = useMotion();
   const { width: windowWidth } = useWindowDimensions();
@@ -91,14 +96,17 @@ export default function DashboardScreen() {
   const statuses = React.useMemo(() => {
     if (!vehicle) return [] as ReminderStatus[];
     return sortByUrgency(
-      reminders.filter((r) => r.vehicleId === vehicle.id).map((r) => reminderStatus(r, vehicle))
+      reminders.filter((r) => r.vehicleId === vehicle.id).map((r) => reminderStatus(r, vehicle, t))
     );
-  }, [reminders, vehicle]);
+  }, [reminders, vehicle, t]);
   const openIssues = React.useMemo(
     () => (vehicle ? issues.filter((i) => i.vehicleId === vehicle.id && i.status !== 'fixed') : []),
     [issues, vehicle]
   );
-  const health = React.useMemo(() => healthScore(statuses, openIssues), [statuses, openIssues]);
+  const health = React.useMemo(
+    () => healthScore(statuses, openIssues, t),
+    [statuses, openIssues, t]
+  );
 
   if (!vehicle) return null;
 
@@ -107,6 +115,7 @@ export default function DashboardScreen() {
   const displayMileage = Math.round(kmToDisplay(vehicle.currentMileage, unit));
   const gaugeWidth = Math.max(180, Math.min(300, windowWidth - space.lg * 2 - space.lg * 2));
   const topStatus: ReminderStatus | undefined = statuses[0];
+  const topDue = topStatus ? dueCopy(topStatus, t, f) : null;
 
   const enter = (index: number) =>
     reduced
@@ -155,7 +164,7 @@ export default function DashboardScreen() {
                 contentFit="contain"
                 style={{ width: '100%', height: 190 }}
                 transition={durations.fade}
-                accessibilityLabel={`${name}`}
+                accessibilityLabel={name}
               />
             ) : (
               <View style={{ alignItems: 'center', paddingTop: space.lg }}>
@@ -190,7 +199,7 @@ export default function DashboardScreen() {
             style={{ paddingHorizontal: space.lg, marginTop: space.xl, paddingBottom: space.xl }}
           >
             <AppText variant="label" color="textMuted" style={{ marginBottom: space.sm }}>
-              Odometer
+              {t('dashboard.odometer')}
             </AppText>
             <Odometer value={displayMileage} unit={unit} />
           </Animated.View>
@@ -211,14 +220,18 @@ export default function DashboardScreen() {
           <Card
             onPress={goService}
             accessibilityLabel={
-              topStatus
-                ? `Next up: ${topStatus.label}, ${REMINDER_STATE_LABELS[topStatus.state]}, ${dueCopy(topStatus, unit)}. Opens Service`
-                : 'No reminders yet. Opens Service to add one'
+              topStatus && topDue
+                ? t('dashboard.nextUp.a11y', {
+                    label: topStatus.label,
+                    state: reminderStateLabel(t, topStatus.state),
+                    due: topDue,
+                  })
+                : t('dashboard.nextUp.emptyA11y')
             }
             style={{ flex: 1.7 }}
           >
             <AppText variant="label" color="textMuted">
-              Next up
+              {t('dashboard.nextUp')}
             </AppText>
             {topStatus ? (
               <>
@@ -229,14 +242,14 @@ export default function DashboardScreen() {
                   <ReminderPill state={topStatus.state} />
                 </View>
                 <AppText variant="small" color="textSecondary" style={{ marginTop: space.sm }}>
-                  {dueCopy(topStatus, unit)}
+                  {topDue}
                 </AppText>
               </>
             ) : (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm }}>
                 <Icon name="clock" size={18} color={colors.textMuted} />
                 <AppText variant="small" color="textSecondary" style={{ flexShrink: 1 }}>
-                  No reminders yet. Add one from Service.
+                  {t('dashboard.nextUp.empty')}
                 </AppText>
               </View>
             )}
@@ -245,13 +258,13 @@ export default function DashboardScreen() {
             onPress={goIssues}
             accessibilityLabel={
               openIssues.length > 0
-                ? `${openIssues.length} open ${openIssues.length === 1 ? 'issue' : 'issues'}. Opens Issues`
-                : 'No open issues. Opens Issues'
+                ? t('dashboard.issues.a11y', { count: openIssues.length })
+                : t('dashboard.issues.noneA11y')
             }
             style={{ flex: 1 }}
           >
             <AppText variant="label" color="textMuted">
-              Issues
+              {t('nav.issues')}
             </AppText>
             {openIssues.length > 0 ? (
               <>
@@ -259,7 +272,7 @@ export default function DashboardScreen() {
                   {openIssues.length}
                 </AppText>
                 <AppText variant="small" color="textSecondary" style={{ marginTop: space.xs }}>
-                  open issue{openIssues.length === 1 ? '' : 's'}
+                  {t('dashboard.issues.openCount', { count: openIssues.length })}
                 </AppText>
               </>
             ) : (
@@ -268,7 +281,7 @@ export default function DashboardScreen() {
                   <Icon name="check" size={20} color={colors.successText} />
                 </View>
                 <AppText variant="small" color="textSecondary" style={{ marginTop: space.xs }}>
-                  No open issues
+                  {t('dashboard.issues.none')}
                 </AppText>
               </>
             )}
@@ -278,7 +291,7 @@ export default function DashboardScreen() {
       <Animated.View
         entering={enter(4)}
         pointerEvents="box-none"
-        style={{ position: 'absolute', right: space.lg, bottom: space.xl2 }}
+        style={{ position: 'absolute', end: space.lg, bottom: space.xl2 }}
       >
         <RadialFab vehicleId={vehicle.id} />
       </Animated.View>

@@ -4,10 +4,12 @@ import { router } from 'expo-router';
 import React from 'react';
 import { Alert, View } from 'react-native';
 
+import { useT } from '@/i18n';
 import { buildCarImageUrl, downloadCarImage } from '@/lib/carImage';
 import { persistPhoto } from '@/lib/photos';
 import { displayToKm, kmToDisplay } from '@/lib/format';
 import type { Vehicle } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { haptic, radius, space, useTheme } from '@/theme';
@@ -23,6 +25,8 @@ export interface VehicleSheetProps {
 
 export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
   const sheetRef = React.useRef<GarageSheetHandle>(null);
+  const t = useT();
+  const f = useFormat();
   const { colors } = useTheme();
   const unit = useSettingsStore((s) => s.unit);
   const carImageKey = useSettingsStore((s) => s.carImageKey);
@@ -71,13 +75,13 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
     const nextErrors: Record<string, string> = {};
     const yearNum = Number(year);
     const mileageNum = Number(mileage.replace(/[^0-9.]/g, ''));
-    if (!make.trim()) nextErrors.make = 'Add the make first.';
-    if (!model.trim()) nextErrors.model = 'Add the model first.';
+    if (!make.trim()) nextErrors.make = t('sheets.vehicle.makeError');
+    if (!model.trim()) nextErrors.model = t('sheets.vehicle.modelError');
     if (!year.trim() || !Number.isInteger(yearNum) || yearNum < 1950 || yearNum > new Date().getFullYear() + 1) {
-      nextErrors.year = 'Enter a year like 2021.';
+      nextErrors.year = t('sheets.vehicle.yearError');
     }
     if (mileage.trim() === '' || Number.isNaN(mileageNum) || mileageNum < 0) {
-      nextErrors.mileage = 'Enter the current odometer reading.';
+      nextErrors.mileage = t('sheets.vehicle.mileageError');
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
@@ -117,34 +121,35 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
   const confirmDelete = () => {
     if (!vehicle) return;
     const name = vehicle.nickname ?? `${vehicle.make} ${vehicle.model}`;
-    Alert.alert(
-      'Delete this car?',
-      `${name} and everything logged against it go, on every device. Anyone you shared it with loses it too.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              await deleteVehicle(vehicle.id);
-              haptic.save();
-              sheetRef.current?.dismiss();
-              // The car route resolves through the active car, so a screen
-              // still pointing at this one would render empty rather than
-              // error. Leaving for the garage is the only safe landing.
-              router.replace('/garage');
-            })();
-          },
+    Alert.alert(t('sheets.vehicle.deleteTitle'), t('sheets.vehicle.deleteBody', { name }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.delete'),
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            await deleteVehicle(vehicle.id);
+            haptic.save();
+            sheetRef.current?.dismiss();
+            // The car route resolves through the active car, so a screen
+            // still pointing at this one would render empty rather than
+            // error. Leaving for the garage is the only safe landing.
+            router.replace('/garage');
+          })();
         },
-      ]
-    );
+      },
+    ]);
   };
 
   return (
-    <GarageSheet ref={sheetRef} title={vehicle ? 'Edit car' : 'Add car'} onClose={onClose} snapPoints={['88%']}>
+    <GarageSheet
+      ref={sheetRef}
+      title={vehicle ? t('sheets.vehicle.edit') : t('sheets.vehicle.add')}
+      onClose={onClose}
+      snapPoints={['88%']}
+    >
       <PressableScale
-        accessibilityLabel={photoUri ? 'Change photo' : 'Add photo'}
+        accessibilityLabel={photoUri ? t('sheets.vehicle.changePhoto') : t('sheets.action.addPhoto')}
         onPress={pickPhoto}
         style={{
           height: 150,
@@ -167,7 +172,7 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
               <Icon name="camera" size={14} color={colors.accentText} />
               <AppText variant="label" color="accentText">
-                Add photo
+                {t('sheets.action.addPhoto')}
               </AppText>
             </View>
           </View>
@@ -176,17 +181,35 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
 
       {canFetchStudio && !photoUri ? (
         <View style={{ marginTop: -space.md, marginBottom: space.xl }}>
-          <Button label="Use studio image" icon="image" variant="ghost" onPress={useStudioImage} full />
+          <Button
+            label={t('sheets.vehicle.studioImage')}
+            icon="image"
+            variant="ghost"
+            onPress={useStudioImage}
+            full
+          />
         </View>
       ) : null}
 
       <FieldRow>
-        <Field label="Make" value={make} onChangeText={setMake} placeholder="BMW" error={errors.make} />
-        <Field label="Model" value={model} onChangeText={setModel} placeholder="330i" error={errors.model} />
+        <Field
+          label={t('sheets.vehicle.make')}
+          value={make}
+          onChangeText={setMake}
+          placeholder={t('sheets.vehicle.makePlaceholder')}
+          error={errors.make}
+        />
+        <Field
+          label={t('sheets.vehicle.model')}
+          value={model}
+          onChangeText={setModel}
+          placeholder={t('sheets.vehicle.modelPlaceholder')}
+          error={errors.model}
+        />
       </FieldRow>
       <FieldRow>
         <Field
-          label="Year"
+          label={t('sheets.vehicle.year')}
           value={year}
           onChangeText={setYear}
           placeholder="2021"
@@ -194,24 +217,56 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
           error={errors.year}
         />
         <Field
-          label={`Mileage`}
+          label={t('sheets.field.mileage')}
           value={mileage}
           onChangeText={setMileage}
           placeholder="62400"
           keyboardType="number-pad"
-          unit={unit}
+          unit={f.unitLabel}
           error={errors.mileage}
         />
       </FieldRow>
-      <Field label="Nickname" value={nickname} onChangeText={setNickname} placeholder="The Daily" />
+      <Field
+        label={t('sheets.vehicle.nickname')}
+        value={nickname}
+        onChangeText={setNickname}
+        placeholder={t('sheets.vehicle.nicknamePlaceholder')}
+      />
       <FieldRow>
-        <Field label="Plate" value={plate} onChangeText={setPlate} placeholder="STR 5301" autoCapitalize="characters" />
-        <Field label="VIN" value={vin} onChangeText={setVin} placeholder="Optional" autoCapitalize="characters" />
+        {/* Plate and VIN hold Latin registration data, which stays left to right
+            in Arabic: the base direction would throw their digits and spacing to
+            the wrong end of the field. */}
+        <Field
+          label={t('sheets.vehicle.plate')}
+          value={plate}
+          onChangeText={setPlate}
+          placeholder={t('sheets.vehicle.platePlaceholder')}
+          autoCapitalize="characters"
+          ltr
+        />
+        <Field
+          label={t('sheets.vehicle.vin')}
+          value={vin}
+          onChangeText={setVin}
+          placeholder={t('common.optional')}
+          autoCapitalize="characters"
+          ltr
+        />
       </FieldRow>
-      <Button label={vehicle ? 'Save changes' : 'Add car'} onPress={save} full />
+      <Button
+        label={vehicle ? t('sheets.action.saveChanges') : t('sheets.vehicle.add')}
+        onPress={save}
+        full
+      />
       {vehicle && isOwner ? (
         <View style={{ marginTop: space.md }}>
-          <Button label="Delete car" variant="danger" icon="trash" onPress={confirmDelete} full />
+          <Button
+            label={t('sheets.vehicle.delete')}
+            variant="danger"
+            icon="trash"
+            onPress={confirmDelete}
+            full
+          />
         </View>
       ) : null}
     </GarageSheet>

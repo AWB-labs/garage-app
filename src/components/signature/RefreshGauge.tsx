@@ -21,6 +21,11 @@ import { useTheme } from '@/theme';
  * No extra pan gesture anywhere near the list: the scroll offset is the
  * only input. Under reduce motion the screen never mounts this component
  * and falls back to the plain tinted RefreshControl.
+ *
+ * Nothing here mirrors under RTL. The sweep, the tick marks and the release
+ * tick are the instrument, and the gauge is driven by pull distance, which has
+ * no side to it. It carries no copy either: the row it sits in is hidden from
+ * assistive tech, and the refresh state is announced by the list itself.
  */
 
 /** Pull distance (pt) that arms a refresh on release. */

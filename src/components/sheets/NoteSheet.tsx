@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { useT } from '@/i18n';
 import type { Note } from '@/lib/types';
 import { useGarageStore } from '@/stores/garage';
 import { haptic } from '@/theme';
@@ -15,6 +16,7 @@ export interface NoteSheetProps {
 
 export function NoteSheet({ vehicleId, note, onClose }: NoteSheetProps) {
   const sheetRef = React.useRef<GarageSheetHandle>(null);
+  const t = useT();
   const addNote = useGarageStore((s) => s.addNote);
   const updateNote = useGarageStore((s) => s.updateNote);
 
@@ -23,7 +25,7 @@ export function NoteSheet({ vehicleId, note, onClose }: NoteSheetProps) {
 
   const save = async () => {
     if (!body.trim()) {
-      setError('Write the note first.');
+      setError(t('sheets.note.error'));
       return;
     }
     if (note) {
@@ -36,22 +38,31 @@ export function NoteSheet({ vehicleId, note, onClose }: NoteSheetProps) {
   };
 
   return (
-    <GarageSheet ref={sheetRef} title={note ? 'Edit note' : 'Add note'} onClose={onClose} snapPoints={['60%']}>
+    <GarageSheet
+      ref={sheetRef}
+      title={note ? t('sheets.note.edit') : t('sheets.note.add')}
+      onClose={onClose}
+      snapPoints={['60%']}
+    >
       <Field
-        label="Note"
+        label={t('sheets.note.label')}
         value={body}
-        onChangeText={(t) => {
-          setBody(t);
+        onChangeText={(text) => {
+          setBody(text);
           setError(null);
         }}
-        placeholder="Anything worth remembering about this car"
+        placeholder={t('sheets.note.placeholder')}
         multiline
         numberOfLines={5}
         style={{ minHeight: 120, textAlignVertical: 'top' }}
         error={error}
         autoFocus={!note}
       />
-      <Button label={note ? 'Save note' : 'Add note'} onPress={save} full />
+      <Button
+        label={note ? t('sheets.note.save') : t('sheets.note.add')}
+        onPress={save}
+        full
+      />
     </GarageSheet>
   );
 }

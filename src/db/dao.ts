@@ -543,7 +543,17 @@ export async function upsertMileageLogFromRemote(m: MileageLog): Promise<void> {
 
 // Settings and app meta (shared key-value table) --------------------------------
 
-const SETTING_KEYS: (keyof Settings)[] = ['theme', 'unit', 'currency', 'carImageKey'];
+const SETTING_KEYS: (keyof Settings)[] = ['theme', 'unit', 'currency', 'carImageKey', 'language'];
+
+/**
+ * Settings that stay on this phone.
+ *
+ * `user_settings` has four columns and language is not one of them, by design:
+ * it describes the device, not the garage, and it defaults to following the
+ * phone's own locale. Enqueueing a push for it would burn a sync cycle to
+ * upload a field the server would drop.
+ */
+const LOCAL_ONLY_SETTING_KEYS = new Set<keyof Settings>(['language']);
 
 export async function readSettings(): Promise<Partial<Settings>> {
   const db = await getDb();
@@ -568,7 +578,9 @@ export async function writeSetting<K extends keyof Settings>(key: K, value: Sett
     `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     [key, JSON.stringify(value)]
   );
-  await enqueue('user_settings', SETTINGS_ROW_ID, 'upsert');
+  if (!LOCAL_ONLY_SETTING_KEYS.has(key)) {
+    await enqueue('user_settings', SETTINGS_ROW_ID, 'upsert');
+  }
 }
 
 export async function getMeta(key: string): Promise<string | null> {

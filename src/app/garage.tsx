@@ -17,15 +17,17 @@ import {
   PressableScale,
   Screen,
 } from '@/components/ui';
+import { useT } from '@/i18n';
 import { resolveCarImage } from '@/lib/carImage';
-import { formatMileage } from '@/lib/format';
 import type { Vehicle } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
 import { space, springs, useMotion, useTheme } from '@/theme';
 
 export default function GarageScreen() {
+  const t = useT();
   const { colors } = useTheme();
   const { reduced, stagger } = useMotion();
   const vehicles = useGarageStore((s) => s.vehicles);
@@ -46,12 +48,12 @@ export default function GarageScreen() {
       >
         <View>
           <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-            {vehicles.length === 1 ? '1 car' : `${vehicles.length} cars`}
+            {t('garage.carCount', { count: vehicles.length })}
           </AppText>
-          <AppText variant="displayXL">Garage</AppText>
+          <AppText variant="displayXL">{t('garage.title')}</AppText>
         </View>
         <PressableScale
-          accessibilityLabel="Settings"
+          accessibilityLabel={t('garage.settings')}
           onPress={() => router.push('/settings')}
           style={{ padding: space.sm }}
         >
@@ -62,9 +64,9 @@ export default function GarageScreen() {
       {vehicles.length === 0 ? (
         <EmptyState
           icon="car"
-          title="Your garage is empty"
-          body="Add your first car to start tracking services, issues, and mileage."
-          actionLabel="Add your first car"
+          title={t('garage.empty.title')}
+          body={t('garage.empty.body')}
+          actionLabel={t('garage.empty.action')}
           onAction={() => openSheet({ kind: 'vehicle' })}
         />
       ) : (
@@ -89,7 +91,13 @@ export default function GarageScreen() {
               />
             </Animated.View>
           ))}
-          <Button label="Add car" icon="plus" variant="ghost" full onPress={() => openSheet({ kind: 'vehicle' })} />
+          <Button
+            label={t('garage.addCar')}
+            icon="plus"
+            variant="ghost"
+            full
+            onPress={() => openSheet({ kind: 'vehicle' })}
+          />
         </ScrollView>
       )}
       {expanding ? (
@@ -110,14 +118,16 @@ function GarageCard({
   active: boolean;
   onExpand: (request: ExpandingHeroRequest) => void;
 }) {
+  const t = useT();
+  const f = useFormat();
   const { colors } = useTheme();
   const { reduced } = useMotion();
-  const unit = useSettingsStore((s) => s.unit);
   const carImageKey = useSettingsStore((s) => s.carImageKey);
   const setActiveVehicle = useGarageStore((s) => s.setActiveVehicle);
   const openSheet = useSheetsStore((s) => s.open);
   const heroRef = React.useRef<View>(null);
   const name = vehicle.nickname ?? `${vehicle.make} ${vehicle.model}`;
+  const spec = `${vehicle.year} ${vehicle.make} ${vehicle.model}`;
   const cardImage = resolveCarImage(vehicle, carImageKey);
 
   const open = () => {
@@ -136,7 +146,11 @@ function GarageCard({
 
   return (
     <Card
-      accessibilityLabel={`${name}, ${vehicle.year} ${vehicle.make} ${vehicle.model}, ${formatMileage(vehicle.currentMileage, unit)}. Open dashboard. Long press to edit.`}
+      accessibilityLabel={t('garage.card.a11y', {
+        name,
+        spec,
+        mileage: f.mileage(vehicle.currentMileage),
+      })}
       onPress={open}
       onLongPress={() => openSheet({ kind: 'vehicle', vehicle })}
       padding={0}
@@ -160,13 +174,13 @@ function GarageCard({
       </View>
       <View style={{ padding: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <AppText variant="displayL" numberOfLines={1} style={{ flex: 1, marginRight: space.sm }}>
+          <AppText variant="displayL" numberOfLines={1} style={{ flex: 1, marginEnd: space.sm }}>
             {name}
           </AppText>
-          {active ? <Pill label="Active" icon="check" color="accentText" /> : null}
+          {active ? <Pill label={t('garage.active')} icon="check" color="accentText" /> : null}
         </View>
         <AppText variant="small" color="textSecondary" style={{ marginTop: space.xs }}>
-          {vehicle.year} {vehicle.make} {vehicle.model}
+          {spec}
         </AppText>
         <View
           style={{
@@ -177,7 +191,7 @@ function GarageCard({
           }}
         >
           <AppText variant="numM" color="text">
-            {formatMileage(vehicle.currentMileage, unit)}
+            {f.mileage(vehicle.currentMileage)}
           </AppText>
           {vehicle.plate ? <Pill label={vehicle.plate} color="textSecondary" /> : null}
         </View>
