@@ -1,7 +1,9 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { displayToKm, formatMileage, kmToDisplay } from '@/lib/format';
+import { useT } from '@/i18n';
+import { displayToKm, kmToDisplay } from '@/lib/format';
+import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { haptic, radius, space, useTheme } from '@/theme';
@@ -29,6 +31,8 @@ function groupDigits(n: number): string {
  */
 export function UpdateMileageSheet({ vehicleId, onClose }: UpdateMileageSheetProps) {
   const sheetRef = React.useRef<GarageSheetHandle>(null);
+  const t = useT();
+  const f = useFormat();
   const { colors } = useTheme();
   const unit = useSettingsStore((s) => s.unit);
   const vehicle = useGarageStore((s) => s.vehicles.find((v) => v.id === vehicleId));
@@ -53,12 +57,12 @@ export function UpdateMileageSheet({ vehicleId, onClose }: UpdateMileageSheetPro
   const save = async () => {
     const num = Number(value.replace(/[^0-9.]/g, ''));
     if (value.trim() === '' || Number.isNaN(num) || num <= 0) {
-      setError('Enter the odometer reading.');
+      setError(t('sheets.mileage.error'));
       return;
     }
     const km = Math.round(displayToKm(num, unit));
     if (km < vehicle.currentMileage) {
-      setError(`That's below the current ${formatMileage(vehicle.currentMileage, unit)}.`);
+      setError(t('sheets.mileage.belowCurrent', { value: f.mileage(vehicle.currentMileage) }));
       return;
     }
     await logMileage(vehicleId, km);
@@ -67,58 +71,69 @@ export function UpdateMileageSheet({ vehicleId, onClose }: UpdateMileageSheetPro
   };
 
   return (
-    <GarageSheet ref={sheetRef} title="Update mileage" onClose={onClose} snapPoints={['55%']}>
+    <GarageSheet
+      ref={sheetRef}
+      title={t('sheets.mileage.update')}
+      onClose={onClose}
+      snapPoints={['55%']}
+    >
       <View
         accessible
         accessibilityRole="text"
-        accessibilityLabel={`Current, ${formatMileage(vehicle.currentMileage, unit)}`}
+        accessibilityLabel={t('sheets.mileage.currentA11y', { value: f.mileage(vehicle.currentMileage) })}
         style={{ marginBottom: space.xl }}
       >
         <AppText variant="label" color="textMuted" style={{ marginBottom: space.sm }}>
-          Current
+          {t('sheets.mileage.current')}
         </AppText>
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           style={{ flexDirection: 'row', alignItems: 'flex-end' }}
         >
-          {grouped.split('').map((char, index) =>
-            char === ',' ? (
-              <AppText key={`s${index}`} variant="numL" color="textMuted" style={{ marginHorizontal: space.xs2 }}>
-                ,
-              </AppText>
-            ) : (
-              <View
-                key={`d${index}`}
-                style={{
-                  backgroundColor: colors.inset,
-                  borderWidth: 1,
-                  borderColor: colors.hairline,
-                  borderRadius: radius.xs,
-                  paddingHorizontal: space.xs,
-                  paddingVertical: space.xs2,
-                  marginRight: space.xs2,
-                }}
-              >
-                <AppText variant="numL">{char}</AppText>
-              </View>
-            )
-          )}
-          <AppText variant="label" color="textMuted" style={{ marginLeft: space.xs, marginBottom: space.sm }}>
-            {unit}
+          {/* The digit cells are one number cut into pieces, so this row is
+              pinned to ltr: under the Arabic root Yoga would reverse it and
+              48,250 would read 052,84. The unit stamp stays outside, on the
+              row that does flip, which puts it where a handwritten "كم" goes. */}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', direction: 'ltr' }}>
+            {grouped.split('').map((char, index) =>
+              char === ',' ? (
+                <AppText key={`s${index}`} variant="numL" color="textMuted" style={{ marginHorizontal: space.xs2 }}>
+                  ,
+                </AppText>
+              ) : (
+                <View
+                  key={`d${index}`}
+                  style={{
+                    backgroundColor: colors.inset,
+                    borderWidth: 1,
+                    borderColor: colors.hairline,
+                    borderRadius: radius.xs,
+                    paddingHorizontal: space.xs,
+                    paddingVertical: space.xs2,
+                    marginEnd: space.xs2,
+                  }}
+                >
+                  <AppText variant="numL">{char}</AppText>
+                </View>
+              )
+            )}
+          </View>
+          <AppText variant="label" color="textMuted" style={{ marginStart: space.xs, marginBottom: space.sm }}>
+            {f.unitLabel}
           </AppText>
         </View>
       </View>
       <Field
-        label="New reading"
+        label={t('sheets.mileage.newReading')}
         value={value}
-        onChangeText={(t) => {
-          setValue(t);
+        onChangeText={(text) => {
+          setValue(text);
           setError(null);
         }}
         placeholder={String(currentDisplay + 100)}
         keyboardType="number-pad"
-        unit={unit}
+        unit={f.unitLabel}
         error={error}
         autoFocus
       />
@@ -126,7 +141,10 @@ export function UpdateMileageSheet({ vehicleId, onClose }: UpdateMileageSheetPro
         {QUICK_ADDS.map((increment) => (
           <PressableScale
             key={increment}
-            accessibilityLabel={`Add ${increment} ${unit}`}
+            accessibilityLabel={t('sheets.mileage.quickAdd', {
+              amount: groupDigits(increment),
+              unit: f.unitLabel,
+            })}
             hitSlop={space.sm}
             onPress={() => bump(increment)}
             style={{
@@ -147,7 +165,7 @@ export function UpdateMileageSheet({ vehicleId, onClose }: UpdateMileageSheetPro
           </PressableScale>
         ))}
       </View>
-      <Button label="Update mileage" onPress={save} full />
+      <Button label={t('sheets.mileage.update')} onPress={save} full />
     </GarageSheet>
   );
 }

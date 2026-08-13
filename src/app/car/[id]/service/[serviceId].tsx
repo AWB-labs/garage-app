@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
@@ -6,12 +5,24 @@ import { Alert, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { AppText, Button, Card, Icon, PressableScale, Screen, type IconName } from '@/components/ui';
-import { formatMileage, formatMoney } from '@/lib/format';
-import { serviceLabel, type ServiceType } from '@/lib/types';
+import { useT } from '@/i18n';
+import { serviceLabel } from '@/lib/labels';
+import type { ServiceType } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
-import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
-import { durations, haptic, hitTarget, radius, space, springs, useMotion, useTheme } from '@/theme';
+import {
+  backChevron,
+  durations,
+  haptic,
+  hitTarget,
+  radius,
+  space,
+  springs,
+  useDirection,
+  useMotion,
+  useTheme,
+} from '@/theme';
 
 /**
  * Service detail: a real expo-router route (the push target for the
@@ -34,12 +45,15 @@ export default function ServiceDetailScreen() {
   const { serviceId } = useLocalSearchParams<{ id: string; serviceId: string }>();
   const service = useGarageStore((s) => s.services.find((r) => r.id === serviceId));
   const fixedIssue = useGarageStore((s) => s.issues.find((i) => i.resolvedByServiceId === serviceId));
-  const unit = useSettingsStore((s) => s.unit);
-  const currency = useSettingsStore((s) => s.currency);
   const openSheet = useSheetsStore((s) => s.open);
   const { colors } = useTheme();
   const { reduced, stagger } = useMotion();
-  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const { isRTL } = useDirection();
+  const t = useT();
+  const f = useFormat();
+  // A flag, not the sentence: the message is translated at render time so a
+  // language switch while it is showing repaints it.
+  const [deleteFailed, setDeleteFailed] = React.useState(false);
   const popped = React.useRef(false);
 
   /** The record can vanish while this screen is open (deleted elsewhere). */
@@ -52,7 +66,7 @@ export default function ServiceDetailScreen() {
 
   if (!service) return null;
 
-  const label = serviceLabel(service.type, service.customLabel);
+  const label = serviceLabel(t, service.type, service.customLabel);
 
   const enter = (group: number) =>
     reduced
@@ -64,19 +78,24 @@ export default function ServiceDetailScreen() {
           .mass(springs.settle.mass)
           .overshootClamping(1);
 
-  const specRows: { label: string; value: string }[] = [
-    { label: 'Date', value: format(new Date(service.date), 'd MMM yyyy') },
-    { label: 'Mileage', value: formatMileage(service.mileage, unit) },
+  // Keyed by field, not by the rendered label: the label is translated copy.
+  const specRows: { key: string; label: string; value: string }[] = [
+    { key: 'date', label: t('service.detail.date'), value: f.date(service.date) },
+    { key: 'mileage', label: t('service.detail.mileage'), value: f.mileage(service.mileage) },
   ];
-  if (service.shop) specRows.push({ label: 'Shop', value: service.shop });
-  if (service.cost != null) specRows.push({ label: 'Cost', value: formatMoney(service.cost, currency) });
+  if (service.shop) {
+    specRows.push({ key: 'shop', label: t('service.detail.shop'), value: service.shop });
+  }
+  if (service.cost != null) {
+    specRows.push({ key: 'cost', label: t('service.detail.cost'), value: f.money(service.cost) });
+  }
 
   const confirmDelete = () => {
     haptic.warn();
-    Alert.alert('Delete this service?', 'This removes it from the timeline. There is no undo.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('service.detail.deleteTitle'), t('service.detail.deleteBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           useGarageStore
@@ -88,7 +107,7 @@ export default function ServiceDetailScreen() {
                 router.back();
               }
             })
-            .catch(() => setDeleteError("Couldn't delete. Try again."));
+            .catch(() => setDeleteFailed(true));
         },
       },
     ]);
@@ -98,7 +117,7 @@ export default function ServiceDetailScreen() {
     <Screen>
       <Animated.View entering={enter(0)}>
         <PressableScale
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => router.back()}
           style={{
             flexDirection: 'row',
@@ -106,12 +125,13 @@ export default function ServiceDetailScreen() {
             gap: space.xs,
             minHeight: hitTarget,
             alignSelf: 'flex-start',
-            paddingRight: space.lg,
+            paddingEnd: space.lg,
           }}
         >
-          <Icon name="chevronLeft" size={18} color={colors.accentText} />
+          {/* Back points the way the stack came from, which reverses with the language. */}
+          <Icon name={backChevron(isRTL)} size={18} color={colors.accentText} />
           <AppText variant="smallMedium" color="accentText">
-            Back
+            {t('common.back')}
           </AppText>
         </PressableScale>
       </Animated.View>
@@ -119,7 +139,7 @@ export default function ServiceDetailScreen() {
         <Animated.View entering={enter(1)}>
           <Card padding={space.xl}>
             <AppText variant="label" color="textMuted">
-              Service record
+              {t('service.detail.overline')}
             </AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm }}>
               <Icon name={TYPE_ICONS[service.type]} size={26} color={colors.accentText} />
@@ -131,7 +151,7 @@ export default function ServiceDetailScreen() {
             <View style={{ marginTop: space.lg, borderTopWidth: 1, borderTopColor: colors.hairline }}>
               {specRows.map((row) => (
                 <View
-                  key={row.label}
+                  key={row.key}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -144,7 +164,9 @@ export default function ServiceDetailScreen() {
                   <AppText variant="label" color="textMuted" style={{ width: 88 }}>
                     {row.label}
                   </AppText>
-                  <AppText style={{ flex: 1, textAlign: 'right' }}>{row.value}</AppText>
+                  <AppText alignEnd style={{ flex: 1 }}>
+                    {row.value}
+                  </AppText>
                 </View>
               ))}
             </View>
@@ -152,7 +174,7 @@ export default function ServiceDetailScreen() {
             {service.notes ? (
               <View style={{ marginTop: space.lg }}>
                 <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-                  Notes
+                  {t('service.detail.notes')}
                 </AppText>
                 <AppText color="textSecondary">{service.notes}</AppText>
               </View>
@@ -161,7 +183,7 @@ export default function ServiceDetailScreen() {
             {service.photoUris.length > 0 ? (
               <View style={{ marginTop: space.lg }}>
                 <AppText variant="label" color="textMuted" style={{ marginBottom: space.sm }}>
-                  Receipts
+                  {t('service.detail.receipts')}
                 </AppText>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
                   {service.photoUris.map((uri, i) => (
@@ -171,7 +193,10 @@ export default function ServiceDetailScreen() {
                       contentFit="cover"
                       style={{ width: 96, height: 96, borderRadius: radius.sm, backgroundColor: colors.inset }}
                       accessible
-                      accessibilityLabel={`Receipt photo ${i + 1} of ${service.photoUris.length}`}
+                      accessibilityLabel={t('service.detail.receiptA11y', {
+                        index: i + 1,
+                        total: service.photoUris.length,
+                      })}
                     />
                   ))}
                 </ScrollView>
@@ -181,7 +206,7 @@ export default function ServiceDetailScreen() {
             {fixedIssue ? (
               <View
                 accessible
-                accessibilityLabel={`Fixed issue: ${fixedIssue.title}`}
+                accessibilityLabel={t('service.detail.fixedA11y', { title: fixedIssue.title })}
                 style={{
                   marginTop: space.lg,
                   flexDirection: 'row',
@@ -196,7 +221,7 @@ export default function ServiceDetailScreen() {
               >
                 <Icon name="check" size={16} color={colors.successText} strokeWidth={1.8} />
                 <AppText variant="smallMedium" color="successText" style={{ flex: 1 }}>
-                  Fixed: {fixedIssue.title}
+                  {t('service.detail.fixed', { title: fixedIssue.title })}
                 </AppText>
               </View>
             ) : null}
@@ -209,7 +234,7 @@ export default function ServiceDetailScreen() {
         >
           <View style={{ flex: 1 }}>
             <Button
-              label="Edit"
+              label={t('common.edit')}
               variant="ghost"
               icon="edit"
               onPress={() => openSheet({ kind: 'logService', vehicleId: service.vehicleId, service })}
@@ -217,15 +242,15 @@ export default function ServiceDetailScreen() {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Button label="Delete" variant="danger" icon="trash" onPress={confirmDelete} full />
+            <Button label={t('common.delete')} variant="danger" icon="trash" onPress={confirmDelete} full />
           </View>
         </Animated.View>
 
-        {deleteError ? (
+        {deleteFailed ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm }}>
             <Icon name="alert" size={14} color={colors.dangerText} />
             <AppText variant="caption" color="dangerText">
-              {deleteError}
+              {t('service.detail.deleteError')}
             </AppText>
           </View>
         ) : null}

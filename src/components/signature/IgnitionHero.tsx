@@ -12,7 +12,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 
-import { durations, space, springs, useMotion, useTheme } from '@/theme';
+import { durations, space, springs, useDirection, useMotion, useTheme } from '@/theme';
 import { CarSilhouette } from './CarSilhouette';
 
 export interface IgnitionHeroProps {
@@ -36,16 +36,24 @@ export interface IgnitionHeroProps {
  * One Skia canvas for the whole region, behind the drawn car. The light is the
  * only thing on the canvas; the car itself stays the same SVG the garage cards
  * use, so there is one drawing of a car in this codebase and not two.
+ *
+ * The whole scene mirrors in Arabic, so the beam still runs away from the copy
+ * rather than under it. The geometry below stays written from the left, which
+ * is the only frame the SVG's own 240x100 viewBox has: the light is mirrored as
+ * a Skia transform and the car is placed on the start edge, which puts the lamp
+ * back on the nose either way.
  */
 export function IgnitionHero({ width, height, busy = false }: IgnitionHeroProps) {
   const { colors, isDark } = useTheme();
   const { reduced } = useMotion();
+  const { mirror } = useDirection();
 
   const geom = React.useMemo(() => {
-    // The car sits left rather than centered, which is both the asymmetry the
-    // layout language asks for and the only way the beam gets anywhere. A
-    // centered car at the width this once used left the light 14 percent of the
-    // screen to travel in; at 58 percent it gets 40, on every phone size.
+    // The car sits on the start edge rather than centered, which is both the
+    // asymmetry the layout language asks for and the only way the beam gets
+    // anywhere. A centered car at the width this once used left the light 14
+    // percent of the screen to travel in; at 58 percent it gets 40, on every
+    // phone size.
     const carWidth = Math.max(180, Math.min(width * 0.58, 260));
     const carHeight = (carWidth * 100) / 240;
     const scale = carWidth / 240;
@@ -59,7 +67,7 @@ export function IgnitionHero({ width, height, busy = false }: IgnitionHeroProps)
     const lampX = carX + 232 * scale;
     const lampY = carY + 62 * scale;
 
-    // A dipped beam: narrow at the lamp, spreading as it runs off the right
+    // A dipped beam: narrow at the lamp, spreading as it runs off the far
     // edge, and landing on the road rather than sinking through it.
     const beam = Skia.Path.Make();
     beam.moveTo(lampX, lampY - 4 * scale);
@@ -129,27 +137,34 @@ export function IgnitionHero({ width, height, busy = false }: IgnitionHeroProps)
       importantForAccessibility="no-hide-descendants"
     >
       <Canvas style={StyleSheet.absoluteFill}>
-        <Group opacity={beamOpacity}>
-          <Path path={geom.beam}>
-            <LinearGradient
-              start={vec(geom.lampX, geom.lampY)}
-              end={vec(width, geom.lampY)}
-              colors={stops.beam}
-            />
-          </Path>
-        </Group>
-        <Group opacity={lampOpacity}>
-          <Circle cx={geom.lampX} cy={geom.lampY} r={lampRadius}>
-            <RadialGradient
-              c={vec(geom.lampX, geom.lampY)}
-              r={lampBase}
-              colors={stops.lamp}
-            />
-          </Circle>
+        {/* One mirror for the whole light, so the beam and its lamp cannot drift
+            apart. Mirroring the canvas view instead would put a scale transform
+            on a GPU surface, which is not something to rely on. */}
+        <Group transform={mirror} origin={vec(width / 2, 0)}>
+          <Group opacity={beamOpacity}>
+            <Path path={geom.beam}>
+              <LinearGradient
+                start={vec(geom.lampX, geom.lampY)}
+                end={vec(width, geom.lampY)}
+                colors={stops.beam}
+              />
+            </Path>
+          </Group>
+          <Group opacity={lampOpacity}>
+            <Circle cx={geom.lampX} cy={geom.lampY} r={lampRadius}>
+              <RadialGradient
+                c={vec(geom.lampX, geom.lampY)}
+                r={lampBase}
+                colors={stops.lamp}
+              />
+            </Circle>
+          </Group>
         </Group>
       </Canvas>
 
-      <View style={{ position: 'absolute', left: geom.carX, top: geom.carY }}>
+      {/* `start`, not `left`: the mirrored light lands at width minus lampX, and
+          only a start-edge car keeps its nose under it in both directions. */}
+      <View style={{ position: 'absolute', start: geom.carX, top: geom.carY }}>
         <CarSilhouette width={geom.carWidth} emphasis="hero" />
       </View>
     </View>

@@ -1,5 +1,4 @@
 import { FlashList, type FlashListProps, type ListRenderItemInfo } from '@shopify/flash-list';
-import { format } from 'date-fns';
 import { router } from 'expo-router';
 import React from 'react';
 import { Platform, RefreshControl, View } from 'react-native';
@@ -26,33 +25,33 @@ import {
   SeverityPill,
   type IconName,
 } from '@/components/ui';
-import { formatMileage, formatMoney } from '@/lib/format';
+import { useT } from '@/i18n';
+import { serviceLabel, severityLabel, statusLabel } from '@/lib/labels';
 import { buildTimeline, type TimelineEvent } from '@/lib/timeline';
-import {
-  ISSUE_SEVERITY_LABELS,
-  ISSUE_STATUS_LABELS,
-  serviceLabel,
-  type Issue,
-  type IssueSeverity,
-  type MileageLog,
-  type Note,
-  type ServiceRecord,
+import type {
+  Issue,
+  IssueSeverity,
+  MileageLog,
+  Note,
+  ServiceRecord,
 } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
-import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
 import {
   durations,
+  forwardChevron,
   haptic,
   hitTarget,
   radius,
   space,
   springs,
   staggerStep,
+  type ColorToken,
+  useDirection,
   useMotion,
   useTheme,
-  type ColorToken,
 } from '@/theme';
 
 /**
@@ -129,6 +128,7 @@ interface RowShellProps {
  */
 function RowShell({ node, accessibilityLabel, onPress, children }: RowShellProps) {
   const { colors } = useTheme();
+  const { isRTL } = useDirection();
   /**
    * The divider sits on the content column, not the row, so the hairlines
    * never cut across the Skia rail running down the gutter.
@@ -148,7 +148,15 @@ function RowShell({ node, accessibilityLabel, onPress, children }: RowShellProps
         }}
       >
         <View style={{ flex: 1, gap: space.xs }}>{children}</View>
-        {onPress ? <Icon name="chevronRight" size={16} color={colors.textMuted} strokeWidth={1.8} /> : null}
+        {/* The chevron points at the detail, which arrives from the end edge. */}
+        {onPress ? (
+          <Icon
+            name={forwardChevron(isRTL)}
+            size={16}
+            color={colors.textMuted}
+            strokeWidth={1.8}
+          />
+        ) : null}
       </View>
     </>
   );
@@ -191,13 +199,13 @@ const ServiceRow = React.memo(function ServiceRow({
   vehicleId: string;
 }) {
   const { colors } = useTheme();
-  const unit = useSettingsStore((s) => s.unit);
-  const currency = useSettingsStore((s) => s.currency);
-  const label = serviceLabel(service.type, service.customLabel);
-  const dateText = format(new Date(service.date), 'd MMM yyyy');
+  const t = useT();
+  const f = useFormat();
+  const label = serviceLabel(t, service.type, service.customLabel);
+  const dateText = f.date(service.date);
   return (
     <RowShell
-      accessibilityLabel={`${label}, ${dateText}. View service details`}
+      accessibilityLabel={t('timeline.a11y.service', { label, date: dateText })}
       onPress={() =>
         router.push({
           pathname: '/car/[id]/service/[serviceId]',
@@ -214,7 +222,7 @@ const ServiceRow = React.memo(function ServiceRow({
         </AppText>
         {service.cost != null ? (
           <AppText variant="numM" color="textSecondary">
-            {formatMoney(service.cost, currency)}
+            {f.money(service.cost)}
           </AppText>
         ) : null}
       </View>
@@ -223,7 +231,9 @@ const ServiceRow = React.memo(function ServiceRow({
           {service.shop}
         </AppText>
       ) : null}
-      <RowCaption text={`${dateText} · ${formatMileage(service.mileage, unit)}`} />
+      <RowCaption
+        text={t('timeline.row.caption', { date: dateText, mileage: f.mileage(service.mileage) })}
+      />
     </RowShell>
   );
 });
@@ -236,10 +246,16 @@ const IssueRow = React.memo(function IssueRow({
   vehicleId: string;
 }) {
   const { colors } = useTheme();
-  const dateText = format(new Date(issue.createdAt), 'd MMM yyyy');
+  const t = useT();
+  const f = useFormat();
+  const dateText = f.date(issue.createdAt);
   return (
     <RowShell
-      accessibilityLabel={`${issue.title}. Severity ${ISSUE_SEVERITY_LABELS[issue.severity]}, status ${ISSUE_STATUS_LABELS[issue.status]}. View issue`}
+      accessibilityLabel={t('timeline.a11y.issue', {
+        title: issue.title,
+        severity: severityLabel(t, issue.severity),
+        status: statusLabel(t, issue.status),
+      })}
       onPress={() =>
         router.push({
           pathname: '/car/[id]/issue/[issueId]',
@@ -266,11 +282,13 @@ const NoteRow = React.memo(function NoteRow({
   vehicleId: string;
 }) {
   const { colors } = useTheme();
+  const t = useT();
+  const f = useFormat();
   const openSheet = useSheetsStore((s) => s.open);
-  const dateText = format(new Date(note.createdAt), 'd MMM yyyy');
+  const dateText = f.date(note.createdAt);
   return (
     <RowShell
-      accessibilityLabel={`Note, ${dateText}. Edit note`}
+      accessibilityLabel={t('timeline.a11y.note', { date: dateText })}
       onPress={() => openSheet({ kind: 'note', vehicleId, note })}
       node={<Node icon="dot" tint={colors.textMuted} ring={colors.hairline} />}
     >
@@ -282,19 +300,20 @@ const NoteRow = React.memo(function NoteRow({
 
 const MileageRow = React.memo(function MileageRow({ log }: { log: MileageLog }) {
   const { colors } = useTheme();
-  const unit = useSettingsStore((s) => s.unit);
-  const reading = formatMileage(log.mileage, unit);
-  const dateText = format(new Date(log.date), 'd MMM yyyy');
+  const t = useT();
+  const f = useFormat();
+  const reading = f.mileage(log.mileage);
+  const dateText = f.date(log.date);
   return (
     <RowShell
-      accessibilityLabel={`Mileage update, ${reading}, ${dateText}`}
+      accessibilityLabel={t('timeline.a11y.mileage', { reading, date: dateText })}
       node={<Node icon="odometer" tint={colors.textMuted} ring={colors.hairline} />}
     >
       <AppText variant="numM">{reading}</AppText>
       <AppText variant="small" color="textSecondary">
-        Mileage update
+        {t('timeline.mileageUpdate')}
       </AppText>
-      <RowCaption text={`${dateText} · ${reading}`} />
+      <RowCaption text={t('timeline.row.caption', { date: dateText, mileage: reading })} />
     </RowShell>
   );
 });
@@ -326,6 +345,7 @@ export default function TimelineScreen() {
   const mileageLogs = useGarageStore((s) => s.mileageLogs);
   const openSheet = useSheetsStore((s) => s.open);
   const { colors } = useTheme();
+  const t = useT();
   const { reduced, fadeDuration, stagger } = useMotion();
 
   const events = React.useMemo(
@@ -341,7 +361,8 @@ export default function TimelineScreen() {
    */
   const railEnd = useSharedValue(0);
   const [refreshing, setRefreshing] = React.useState(false);
-  const [refreshError, setRefreshError] = React.useState<string | null>(null);
+  /** A flag, not the sentence: the message is read at render so it follows the language. */
+  const [refreshFailed, setRefreshFailed] = React.useState(false);
   const [viewport, setViewport] = React.useState({ width: 0, height: 0 });
   /** Coarse, monotone path length. Only this crosses back into React. */
   const [railPathEnd, setRailPathEnd] = React.useState(0);
@@ -383,7 +404,7 @@ export default function TimelineScreen() {
   const startRefresh = React.useCallback(() => {
     if (refreshBusy.current) return;
     refreshBusy.current = true;
-    setRefreshError(null);
+    setRefreshFailed(false);
     setRefreshing(true);
     /** hydrate() is cheap and local; hold briefly so the gauge spin reads. */
     const settle = new Promise((resolve) => setTimeout(resolve, 650));
@@ -393,7 +414,7 @@ export default function TimelineScreen() {
         if (mounted.current && iosGauge) haptic.tick();
       })
       .catch(() => {
-        if (mounted.current) setRefreshError("Couldn't refresh. Pull down to try again.");
+        if (mounted.current) setRefreshFailed(true);
       })
       .finally(() => {
         refreshBusy.current = false;
@@ -462,6 +483,12 @@ export default function TimelineScreen() {
         }
       >
         {showRail ? (
+          /**
+           * `x` is the offset from the START edge, matching the gutter column
+           * Yoga puts the node glyphs in. The canvas is what mirrors under RTL
+           * (see the Skia note in src/theme/direction.ts), so this must NOT be
+           * flipped here as well: two flips put the rail back under the text.
+           */
           <TimelineRail
             scrollY={scrollY}
             x={space.lg + RAIL_GUTTER / 2}
@@ -502,18 +529,18 @@ export default function TimelineScreen() {
               <CarHeader vehicle={vehicle} />
               <Animated.View entering={headerEntering}>
                 <SectionHeader
-                  overline="Every event"
-                  title="Timeline"
+                  overline={t('timeline.overline')}
+                  title={t('nav.timeline')}
                   accessory={
                     events.length > 0 ? (
                       <AppText variant="label" color="textMuted">
-                        {events.length === 1 ? '1 event' : `${events.length} events`}
+                        {t('timeline.eventCount', { count: events.length })}
                       </AppText>
                     ) : undefined
                   }
                 />
               </Animated.View>
-              {refreshError ? (
+              {refreshFailed ? (
                 <View
                   style={{
                     flexDirection: 'row',
@@ -523,8 +550,8 @@ export default function TimelineScreen() {
                   }}
                 >
                   <Icon name="alert" size={14} color={colors.dangerText} />
-                  <AppText variant="caption" color="dangerText">
-                    {refreshError}
+                  <AppText variant="caption" color="dangerText" style={{ flex: 1 }}>
+                    {t('timeline.refreshError')}
                   </AppText>
                 </View>
               ) : null}
@@ -533,9 +560,9 @@ export default function TimelineScreen() {
           ListEmptyComponent={
             <EmptyState
               icon="timeline"
-              title="Nothing logged yet"
-              body="Services, issues, notes, and mileage updates will build this car's story."
-              actionLabel="Log service"
+              title={t('timeline.empty.title')}
+              body={t('timeline.empty.body')}
+              actionLabel={t('timeline.empty.action')}
               onAction={() => openSheet({ kind: 'logService', vehicleId: vehicle.id })}
             />
           }
@@ -543,7 +570,7 @@ export default function TimelineScreen() {
         {iosGauge ? (
           <View
             pointerEvents="none"
-            style={{ position: 'absolute', top: space.xs, left: 0, right: 0, alignItems: 'center' }}
+            style={{ position: 'absolute', top: space.xs, start: 0, end: 0, alignItems: 'center' }}
           >
             <RefreshGauge scrollY={scrollY} refreshing={refreshing} />
           </View>

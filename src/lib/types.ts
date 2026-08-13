@@ -1,5 +1,9 @@
 /** Domain model. Mileage is always stored in kilometers; display converts. */
 
+// Leaf import on purpose: src/i18n/language.ts pulls in nothing but React
+// Native, so this stays clear of the settings store that imports this file.
+import type { LanguagePreference } from '@/i18n/language';
+
 export type ServiceType =
   | 'oil'
   | 'tires'
@@ -19,19 +23,12 @@ export const SERVICE_TYPES: ServiceType[] = [
   'custom',
 ];
 
-export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
-  oil: 'Oil change',
-  tires: 'Tires',
-  brakes: 'Brakes',
-  filters: 'Filters',
-  battery: 'Battery',
-  inspection: 'Inspection',
-  custom: 'Custom',
-};
-
-export function serviceLabel(type: ServiceType, customLabel?: string | null): string {
-  return type === 'custom' && customLabel ? customLabel : SERVICE_TYPE_LABELS[type];
-}
+/**
+ * Domain labels live in src/lib/labels.ts, not here: they are copy, they are
+ * translated, and this module has to stay free of anything that reaches the
+ * i18n layer. src/i18n reads the settings store, the settings store reads this
+ * file, and a label map here would close that ring.
+ */
 
 /**
  * What this account may do with a car. Strictly speaking this describes the
@@ -43,11 +40,7 @@ export function serviceLabel(type: ServiceType, customLabel?: string | null): st
  */
 export type VehicleRole = 'owner' | 'editor' | 'viewer';
 
-export const VEHICLE_ROLE_LABELS: Record<VehicleRole, string> = {
-  owner: 'Owner',
-  editor: 'Editor',
-  viewer: 'Viewer',
-};
+export const VEHICLE_ROLES: VehicleRole[] = ['owner', 'editor', 'viewer'];
 
 /** Editors and owners can log work. Viewers read. */
 export const canEditVehicle = (role: VehicleRole): boolean => role !== 'viewer';
@@ -98,17 +91,8 @@ export interface ReminderRule {
 export type IssueSeverity = 'low' | 'medium' | 'critical';
 export type IssueStatus = 'open' | 'monitoring' | 'fixed';
 
-export const ISSUE_SEVERITY_LABELS: Record<IssueSeverity, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  critical: 'Critical',
-};
-
-export const ISSUE_STATUS_LABELS: Record<IssueStatus, string> = {
-  open: 'Open',
-  monitoring: 'Monitoring',
-  fixed: 'Fixed',
-};
+export const ISSUE_SEVERITIES: IssueSeverity[] = ['low', 'medium', 'critical'];
+export const ISSUE_STATUSES: IssueStatus[] = ['open', 'monitoring', 'fixed'];
 
 export interface Issue {
   id: string;
@@ -150,6 +134,15 @@ export interface Settings {
   currency: string;
   /** Optional imagin.studio customer key for studio car renders. */
   carImageKey: string;
+  /**
+   * Language and, through it, layout direction. 'system' follows the phone.
+   *
+   * Device-local on purpose: it is the one setting that does not sync. The
+   * others describe the garage, this one describes the phone reading it, and
+   * somebody with an Arabic phone and an English tablet wants each to keep its
+   * own. `user_settings` has no column for it and needs none.
+   */
+  language: LanguagePreference;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -157,4 +150,5 @@ export const DEFAULT_SETTINGS: Settings = {
   unit: 'km',
   currency: 'EGP',
   carImageKey: '',
+  language: 'system',
 };

@@ -12,6 +12,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { useT } from '@/i18n';
 import type { HealthDeduction } from '@/lib/health';
 import { AppText, Icon, PressableScale } from '@/components/ui';
 import { durations, radius, space, springs, useMotion, useTheme } from '@/theme';
@@ -30,6 +31,10 @@ export interface HealthGaugeProps {
  * of health, and a thin needle that springs in with overshoot. Only the
  * needle and the active sweep lerp phosphor, amber, redline; ticks stay
  * neutral. Tap to spring open the deduction breakdown.
+ *
+ * The dial does not mirror under RTL. Sweep, ticks, redline sector and needle
+ * are the instrument, and an instrument reads the same in every language; only
+ * the copy around it translates.
  */
 
 /** Dial opens at the bottom: 150deg start, 240deg sweep, gap centered on 90deg. */
@@ -41,6 +46,7 @@ const REDLINE_FRACTION = 0.15;
 export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
   const { colors } = useTheme();
   const { reduced, stagger } = useMotion();
+  const t = useT();
   const [expanded, setExpanded] = React.useState(false);
 
   const geom = React.useMemo(() => {
@@ -126,8 +132,8 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
       <PressableScale
         pressedScale={0.99}
         accessibilityRole="button"
-        accessibilityLabel={`Health ${displayScore} out of 100`}
-        accessibilityHint="Shows what lowered the score"
+        accessibilityLabel={t('dashboard.health.a11y', { score: displayScore })}
+        accessibilityHint={t('dashboard.health.hint')}
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((prev) => !prev)}
         style={{ alignSelf: 'center' }}
@@ -151,11 +157,11 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
         </Canvas>
         <View
           pointerEvents="none"
-          style={{ position: 'absolute', left: 0, right: 0, top: geom.cy + space.sm, alignItems: 'center' }}
+          style={{ position: 'absolute', start: 0, end: 0, top: geom.cy + space.sm, alignItems: 'center' }}
         >
           <AppText variant="displayXL">{displayScore}</AppText>
           <AppText variant="label" color="textMuted">
-            Health
+            {t('dashboard.health')}
           </AppText>
         </View>
       </PressableScale>
@@ -166,7 +172,7 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
               entering={rowEnter(0)}
               exiting={FadeOut.duration(durations.fadeFast)}
               accessible
-              accessibilityLabel="All clear. No deductions."
+              accessibilityLabel={t('dashboard.health.allClear')}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -179,7 +185,7 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
             >
               <Icon name="check" size={16} color={colors.successText} />
               <AppText variant="small" color="textSecondary">
-                All clear. No deductions.
+                {t('dashboard.health.allClear')}
               </AppText>
             </Animated.View>
           ) : (
@@ -189,7 +195,10 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
                 entering={rowEnter(index)}
                 exiting={FadeOut.duration(durations.fadeFast)}
                 accessible
-                accessibilityLabel={`${deduction.label}, minus ${deduction.points} points`}
+                accessibilityLabel={t('dashboard.health.deduction', {
+                  label: deduction.label,
+                  count: deduction.points,
+                })}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -204,7 +213,10 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
                 <AppText variant="small" color="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {deduction.label}
                 </AppText>
-                <AppText variant="smallMedium" color="dangerText">
+                {/* ltr: the sign belongs on the left of the digits. Under an Arabic
+                    base direction the hyphen is a neutral between two strong-right
+                    boundaries, so bidi reorders it to the far side and prints "12-". */}
+                <AppText variant="smallMedium" color="dangerText" ltr>
                   {`-${deduction.points}`}
                 </AppText>
               </Animated.View>

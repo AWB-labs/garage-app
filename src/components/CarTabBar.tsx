@@ -4,7 +4,7 @@ import { View, type LayoutChangeEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { durations, radius, space, springs, useMotion, useTheme } from '@/theme';
+import { durations, radius, space, springs, useDirection, useMotion, useTheme } from '@/theme';
 import { AppText, Icon, PressableScale, type IconName } from '@/components/ui';
 
 const TAB_ICONS: Record<string, IconName> = {
@@ -30,6 +30,7 @@ const TICK_HEIGHT = 2;
 export function CarTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const { colors } = useTheme();
   const { reduced } = useMotion();
+  const { flipX, isRTL } = useDirection();
   const insets = useSafeAreaInsets();
   const [barWidth, setBarWidth] = React.useState(0);
 
@@ -39,7 +40,10 @@ export function CarTabBar({ state, descriptors, navigation }: BottomTabBarProps)
 
   React.useEffect(() => {
     if (cellWidth === 0) return;
-    const target = state.index * cellWidth;
+    // The cells reverse themselves under RTL, the tick does not: translateX is
+    // the one thing Yoga never mirrors, so the travel is signed by hand. Index 0
+    // is still 0, which is why the first-measure guard below survives the flip.
+    const target = state.index * cellWidth * flipX;
     // First measure lands the tick without a slide; later switches spring.
     if (tickX.value === 0 && state.index === 0) {
       tickX.value = target;
@@ -48,7 +52,7 @@ export function CarTabBar({ state, descriptors, navigation }: BottomTabBarProps)
     tickX.value = reduced
       ? withTiming(target, { duration: durations.fadeFast })
       : withSpring(target, springs.settle);
-  }, [state.index, cellWidth, reduced, tickX]);
+  }, [state.index, cellWidth, reduced, flipX, tickX]);
 
   const tickStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tickX.value }] }));
 
@@ -74,7 +78,7 @@ export function CarTabBar({ state, descriptors, navigation }: BottomTabBarProps)
               {
                 position: 'absolute',
                 top: 0,
-                left: 0,
+                start: 0,
                 width: cellWidth,
                 alignItems: 'center',
               },
@@ -85,8 +89,8 @@ export function CarTabBar({ state, descriptors, navigation }: BottomTabBarProps)
               style={{
                 width: space.xl2,
                 height: TICK_HEIGHT,
-                borderBottomLeftRadius: radius.pill,
-                borderBottomRightRadius: radius.pill,
+                borderBottomStartRadius: radius.pill,
+                borderBottomEndRadius: radius.pill,
                 backgroundColor: colors.accent,
               }}
             />
@@ -131,7 +135,10 @@ export function CarTabBar({ state, descriptors, navigation }: BottomTabBarProps)
                 variant="label"
                 color={active ? 'accentText' : 'textMuted'}
                 numberOfLines={1}
-                style={{ fontSize: 9, letterSpacing: 0.3 }}
+                // Arabic joins, so tracking prises the letters of a word apart
+                // rather than airing it out. The Arabic label token sets 0 for
+                // that reason; this override has to respect it.
+                style={{ fontSize: 9, letterSpacing: isRTL ? 0 : 0.3 }}
               >
                 {label}
               </AppText>

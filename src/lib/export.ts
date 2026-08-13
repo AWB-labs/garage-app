@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
+import { t } from '@/i18n';
 import type { Issue, MileageLog, Note, ReminderRule, ServiceRecord, Settings, Vehicle } from './types';
 
 export interface GarageExport {
@@ -15,7 +16,12 @@ export interface GarageExport {
   mileageLogs: MileageLog[];
 }
 
-/** Writes the full garage to a JSON file and opens the share sheet. */
+/**
+ * Writes the full garage to a JSON file and opens the share sheet.
+ *
+ * The field names in the payload are a format, not copy, so they stay English
+ * in both languages: something has to be able to read this file back.
+ */
 export async function exportGarage(data: Omit<GarageExport, 'app' | 'exportedAt'>): Promise<void> {
   const payload: GarageExport = {
     app: 'garage',
@@ -29,6 +35,6 @@ export async function exportGarage(data: Omit<GarageExport, 'app' | 'exportedAt'
   file.write(JSON.stringify(payload, null, 2));
   await Sharing.shareAsync(file.uri, {
     mimeType: 'application/json',
-    dialogTitle: 'Export garage data',
+    dialogTitle: t('sync.export.dialogTitle'),
   });
 }

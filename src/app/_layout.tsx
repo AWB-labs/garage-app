@@ -2,7 +2,13 @@ import {
   BigShouldersDisplay_600SemiBold,
   BigShouldersDisplay_700Bold,
 } from '@expo-google-fonts/big-shoulders-display';
+import { Cairo_600SemiBold, Cairo_700Bold } from '@expo-google-fonts/cairo';
 import { ChivoMono_400Regular, ChivoMono_500Medium } from '@expo-google-fonts/chivo-mono';
+import {
+  IBMPlexSansArabic_400Regular,
+  IBMPlexSansArabic_500Medium,
+  IBMPlexSansArabic_600SemiBold,
+} from '@expo-google-fonts/ibm-plex-sans-arabic';
 import {
   InstrumentSans_400Regular,
   InstrumentSans_500Medium,
@@ -23,11 +29,15 @@ import { startSync, stopSync } from '@/sync/engine';
 import { useAuthStore } from '@/stores/auth';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
-import { useTheme } from '@/theme';
+import { useDirection, useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  // Both scripts load up front, in every language. Loading Arabic lazily would
+  // mean the picker in Settings switches the language onto faces that are not
+  // in memory yet, and the whole app renders one frame of fallback before they
+  // arrive. Chivo Mono is shared: numerals are Western in both languages.
   const [fontsLoaded] = useFonts({
     BigShouldersDisplay_600SemiBold,
     BigShouldersDisplay_700Bold,
@@ -36,12 +46,18 @@ export default function RootLayout() {
     InstrumentSans_600SemiBold,
     ChivoMono_400Regular,
     ChivoMono_500Medium,
+    Cairo_600SemiBold,
+    Cairo_700Bold,
+    IBMPlexSansArabic_400Regular,
+    IBMPlexSansArabic_500Medium,
+    IBMPlexSansArabic_600SemiBold,
   });
   const settingsHydrated = useSettingsStore((s) => s.hydrated);
   const garageHydrated = useGarageStore((s) => s.hydrated);
   const authStatus = useAuthStore((s) => s.status);
   const userId = useAuthStore((s) => s.userId);
   const { colors, isDark } = useTheme();
+  const { direction } = useDirection();
 
   React.useEffect(() => {
     useSettingsStore
@@ -84,8 +100,14 @@ export default function RootLayout() {
   // frame is the real, fully styled screen: no flash of fallback fonts.
   if (!ready) return null;
 
+  // The one place layout direction is set. Fabric hands `direction` to Yoga,
+  // and every `flexDirection: 'row'`, `start`, `end`, `marginStart` and
+  // `paddingEnd` below this node resolves against it, on both platforms. That
+  // is why switching language is a re-render rather than a restart: there is no
+  // `I18nManager.forceRTL` anywhere in this app, deliberately. See
+  // src/theme/direction.ts for the three things Yoga will not flip for us.
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, direction }}>
       <PortalProvider>
         <BottomSheetModalProvider>
           <StatusBar style={isDark ? 'light' : 'dark'} />

@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { create } from 'zustand';
 
 import * as dao from '@/db/dao';
+import { t } from '@/i18n';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { DistanceUnit, ThemePreference, VehicleRole } from '@/lib/types';
 import { DEFAULT_SETTINGS } from '@/lib/types';
@@ -70,10 +71,17 @@ export const useSyncStore = create<SyncStoreState>(() => ({
 
 class SyncError extends Error {
   readonly retryable: boolean;
-  constructor(message: string, retryable: boolean) {
+  /**
+   * What the server actually said. `message` is the line a person reads, so the
+   * raw sentence is kept here rather than thrown away: it is the only record of
+   * why a push was rejected once the queue has moved on.
+   */
+  readonly detail: string;
+  constructor(message: string, retryable: boolean, detail: string) {
     super(message);
     this.name = 'SyncError';
     this.retryable = retryable;
+    this.detail = detail;
   }
 }
 
@@ -81,11 +89,15 @@ class SyncError extends Error {
  * A dropped connection is worth retrying. A rejected write is not: permission
  * and constraint failures are deterministic, so retrying one forever would
  * wedge the queue behind a row that can never land.
+ *
+ * The same three cases decide what is said. PostgREST writes for whoever is
+ * reading a log, in English, and that text used to reach the status line
+ * verbatim; the person gets our own line instead, in their language.
  */
 function classify(error: { message?: string; code?: string } | Error): SyncError {
-  const message = error.message ?? 'Sync failed';
+  const detail = error.message ?? '';
   const code = 'code' in error ? (error.code ?? '') : '';
-  const lower = message.toLowerCase();
+  const lower = detail.toLowerCase();
   const networkish =
     lower.includes('network request failed') ||
     lower.includes('failed to fetch') ||
@@ -95,12 +107,17 @@ function classify(error: { message?: string; code?: string } | Error): SyncError
     lower.includes('socket');
   // PostgREST reports upstream trouble in the 5xx family; those are transient.
   const serverBlip = code.startsWith('5') || code === 'PGRST301';
-  return new SyncError(message, networkish || serverBlip);
+  const message = networkish
+    ? t('sync.error.offline')
+    : serverBlip
+      ? t('sync.error.server')
+      : t('sync.error.notSent');
+  return new SyncError(message, networkish || serverBlip, detail);
 }
 
 function client() {
   const supabase = getSupabase();
-  if (!supabase) throw new SyncError('Sync is not configured in this build.', false);
+  if (!supabase) throw new SyncError(t('sync.error.notConfigured'), false, 'no supabase client');
   return supabase;
 }
 
@@ -228,7 +245,7 @@ async function pushOutbox(userId: string, roles: Map<string, VehicleRole>): Prom
       const wrapped = error instanceof SyncError ? error : classify(error as Error);
       if (wrapped.retryable) throw wrapped;
       // Deterministic rejection. Drop it so the rest of the queue can drain,
-      // and keep the reason visible rather than failing silently.
+      // and say so on the status line rather than failing silently.
       useSyncStore.setState({ error: wrapped.message });
     }
     // Cleared only if untouched since it was read, so an edit made while the

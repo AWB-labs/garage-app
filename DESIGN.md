@@ -75,6 +75,23 @@ Roles (size/line-height, face, weight):
 - `numL` 32 ChivoMono 500 · card-level stats
 - `numM` 24 ChivoMono 400 · row-level numerals
 
+### Arabic
+
+None of the three Latin faces carry Arabic glyphs, so Arabic on them falls back to the system font and the design stops being the design. The same roles are set in a second scale, `arabicType`:
+
+| Face | Package | Takes |
+|---|---|---|
+| **Cairo** 600/700 | `@expo-google-fonts/cairo` | `displayXL`, `displayL`, `title`. Geometric and slightly condensed: the nearest Arabic energy to Big Shoulders |
+| **IBM Plex Sans Arabic** 400/500/600 | `@expo-google-fonts/ibm-plex-sans-arabic` | `body`, `small`, `caption`, `label`. A near sibling of Instrument Sans, with exactly the three weights in use |
+| **Chivo Mono** 400/500 | unchanged | every numeral role, in both languages |
+
+Two things change beyond the family, and both are load bearing:
+
+- **Line heights go up about 15%.** Arabic carries dots below the baseline and hamzas above it; at the Latin line heights the diacritics clip on Android.
+- **`label` loses its letter spacing and its uppercase transform.** Arabic is cursive. Tracking is inserted between glyphs and prises apart letters that are required to join, and there is no upper case to transform to. An inline `letterSpacing` on a label overrides this back, so do not add one.
+
+**Numerals are Western in both languages** (`0-9`, not `٠-٩`). It is what Egypt and the Gulf write in app interfaces, and it is what keeps Chivo Mono, the odometer's per-digit strips, and every gauge readout exactly as specified above. `Intl.NumberFormat` is pinned to `en-US` for grouping so an Arabic locale cannot quietly substitute Arabic-Indic digits into a face that has no glyphs for them.
+
 ## 3. Space, radius, hit targets
 
 - Space scale: `2, 4, 8, 12, 16, 20, 24, 32, 48, 64` (`space.xs2 … space.xl3`)
@@ -90,6 +107,15 @@ Roles (size/line-height, face, weight):
 - One full-bleed moment per screen (hero, chart, timeline rail).
 - Stats mixes one oversized numeral against small supporting rows, never a uniform tile grid.
 - A fine dot-matrix Skia backdrop sits behind the dashboard cluster (pixel-LCD echo). Graphite cards carry 2 to 3% Skia fractal-noise grain.
+
+### Direction
+
+Arabic mirrors the layout. One `direction` style on the root view hands it to Yoga, and every row, edge and logical inset below resolves against it. Nothing in the app calls `I18nManager.forceRTL`, so changing language is a re-render and never a restart.
+
+The design consequence is a single rule: **layout is written in start and end, never in left and right.** Composition that carries reading order mirrors; instruments do not.
+
+- **Mirrors**: the timeline rail (it sits beside the content column), the ignition car and its beam (the light has to run away from the content), the spend chart's month order (time runs start to end), the drawn silhouette, the FAB bloom, the expanding card, and every chevron that points into a detail.
+- **Does not mirror**: the health gauge, the refresh gauge, the severity dial, and the odometer. A gauge is an instrument, its sweep and its redline sector are not language, and numerals run left to right in Arabic too. Only their surrounding boxes move.
 
 ## 5. Iconography (bespoke, no icon libraries)
 
@@ -142,6 +168,19 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 - Punctuation: no em or en dashes anywhere (UI copy, docs, code comments). Use commas, colons, periods, middots.
 - Sharing roles: exactly `Owner`, `Editor`, `Viewer`. The section is **Sharing**, never "permissions" or "collaborators". People are added to a car, not "invited to a workspace".
 - Sync never brags and never blames. State the fact: "Synced 4 minutes ago", "2 changes waiting to upload", "Cannot reach the server. Check your connection." Never "Syncing your data to the cloud!" and never a spinner with no words.
+
+### Arabic
+
+The Arabic vocabulary is fixed in `src/i18n/strings/domain.ts`, which is the glossary and is authoritative the way this section is for English. Same rules apply: exact words, no synonyms, no dashes of either width, plain active voice.
+
+Arabic punctuation is Arabic: `،` `؟` `؛`, never the Latin shapes. Tanween alif takes the fathatan before the alif (`أولًا`). A proclitic never stands alone between spaces (`لـ{email}`, not `لـ {email}`).
+
+Two glossary entries look like they break the English rules above and do not:
+
+- **Service is `الصيانة`.** The English rule exists to keep the clinical word "Maintenance" out of the interface. In Arabic صيانة *is* the everyday word, the one said at the garage counter, while خدمة reads as customer service. Following the rule's letter would break its purpose.
+- **Garage is `الجراج`**, the word people use, not the formal المرآب. The product name stays "Garage" wherever it names the app.
+
+Plurals are the other place Arabic is not English with different words. Every counted string carries all six CLDR forms, because Arabic has a real dual, 3 to 10 takes a different ending from 11 to 99, and zero is phrased as a negation rather than as a count. The dictionary's types require all six.
 
 ## 9. Architecture map
 

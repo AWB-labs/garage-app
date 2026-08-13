@@ -5,10 +5,15 @@ import { space, useTheme } from '@/theme';
 import { AppText } from './AppText';
 
 export interface SectionHeaderProps {
-  /** Mono overline, stamped uppercase. */
+  /**
+   * Mono overline, stamped uppercase. In Arabic the `label` role drops both the
+   * caps and the tracking (see arabicType in src/theme/tokens.ts): the script is
+   * cursive and has no upper case, so the stamp is carried by the mono face
+   * alone. That is the intended read, not a regression.
+   */
   overline?: string;
   title: string;
-  /** Right-aligned accessory (count, action). */
+  /** Accessory (count, action), pinned to the end edge of the row. */
   accessory?: React.ReactNode;
 }
 

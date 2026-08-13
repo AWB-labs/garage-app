@@ -15,6 +15,30 @@ export const fonts = {
   monoMedium: 'ChivoMono_500Medium',
 } as const;
 
+/**
+ * Arabic faces for the same roles. None of the three Latin faces carry Arabic
+ * glyphs, so Arabic on them falls back to the system font and the design stops
+ * being the design.
+ *
+ * Cairo takes display (geometric, slightly condensed: the nearest Arabic energy
+ * to Big Shoulders). IBM Plex Sans Arabic takes body and the label role, and is
+ * a near sibling of Instrument Sans with exactly the 400/500/600 we use.
+ *
+ * `mono` is deliberately absent. Numerals stay Chivo Mono in both languages,
+ * because Garage writes Western digits in Arabic too (see DESIGN.md section 8),
+ * which keeps the odometer's per-digit 0-9 strips and every gauge readout
+ * exactly as designed.
+ */
+export const arabicFonts = {
+  display: 'Cairo_700Bold',
+  displaySemi: 'Cairo_600SemiBold',
+  body: 'IBMPlexSansArabic_400Regular',
+  bodyMedium: 'IBMPlexSansArabic_500Medium',
+  bodySemi: 'IBMPlexSansArabic_600SemiBold',
+  /** The stamped label role. Chivo Mono cannot set Arabic. */
+  label: 'IBMPlexSansArabic_500Medium',
+} as const;
+
 export const space = {
   xs2: 2,
   xs: 4,
@@ -123,6 +147,49 @@ export const type = {
 } as const satisfies Record<string, TextStyle>;
 
 export type TypeRole = keyof typeof type;
+
+/**
+ * The same roles set in Arabic.
+ *
+ * Two things change beyond the family. Line heights go up roughly 15%: Arabic
+ * carries dots below the baseline and hamzas above it, and at the Latin line
+ * heights the diacritics clip on Android. And `label` loses its letter spacing
+ * and its uppercase transform, because Arabic is cursive: tracking is inserted
+ * between glyphs, which pulls apart letters that are required to join, and
+ * there is no upper case to transform to.
+ */
+export const arabicType = {
+  displayXL: { fontFamily: arabicFonts.display, fontSize: 40, lineHeight: 52 },
+  displayL: { fontFamily: arabicFonts.display, fontSize: 28, lineHeight: 38 },
+  title: { fontFamily: arabicFonts.displaySemi, fontSize: 20, lineHeight: 30 },
+  body: { fontFamily: arabicFonts.body, fontSize: 16, lineHeight: 26 },
+  bodyMedium: { fontFamily: arabicFonts.bodyMedium, fontSize: 16, lineHeight: 26 },
+  bodySemi: { fontFamily: arabicFonts.bodySemi, fontSize: 16, lineHeight: 26 },
+  small: { fontFamily: arabicFonts.body, fontSize: 14, lineHeight: 23 },
+  smallMedium: { fontFamily: arabicFonts.bodyMedium, fontSize: 14, lineHeight: 23 },
+  caption: { fontFamily: arabicFonts.body, fontSize: 12, lineHeight: 19 },
+  label: {
+    fontFamily: arabicFonts.label,
+    fontSize: 11,
+    lineHeight: 16,
+    letterSpacing: 0,
+    textTransform: 'none',
+  },
+  // Numerals are machined in both languages, and Western digits set in Chivo
+  // Mono are the point of the odometer. Unchanged on purpose.
+  numL: type.numL,
+  numM: type.numM,
+} as const satisfies Record<TypeRole, TextStyle>;
+
+/** The type scale for a language. `type` is the Latin one. */
+export function typeFor(language: 'en' | 'ar'): Record<TypeRole, TextStyle> {
+  return language === 'ar' ? arabicType : type;
+}
+
+/** Body and label families for raw TextInput styling, which cannot use AppText. */
+export function fontsFor(language: 'en' | 'ar') {
+  return language === 'ar' ? { ...fonts, ...arabicFonts } : { ...fonts, label: fonts.monoMedium };
+}
 
 /** Odometer hero numeral size, used by the Odometer's per-digit cells. */
 export const numHeroSize = 64;

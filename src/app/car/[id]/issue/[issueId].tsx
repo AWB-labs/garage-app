@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
@@ -13,13 +12,24 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { RewardPulse } from '@/components/signature/RewardPulse';
-import { formatMileage, formatMoney } from '@/lib/format';
-import type { DistanceUnit, Issue, IssueStatus, ServiceRecord, Vehicle } from '@/lib/types';
-import { ISSUE_SEVERITY_LABELS, ISSUE_STATUS_LABELS, serviceLabel } from '@/lib/types';
+import { useT } from '@/i18n';
+import { serviceLabel, severityLabel, statusLabel } from '@/lib/labels';
+import type { Issue, IssueStatus, ServiceRecord, Vehicle } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
-import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
-import { haptic, hitTarget, radius, space, springs, useMotion, useTheme } from '@/theme';
+import {
+  backChevron,
+  forwardChevron,
+  haptic,
+  hitTarget,
+  radius,
+  space,
+  springs,
+  useIsRTL,
+  useMotion,
+  useTheme,
+} from '@/theme';
 import {
   AppText,
   Button,
@@ -57,20 +67,25 @@ function Entrance({ index, children }: { index: number; children: React.ReactNod
 /** Compact selectable service row inside the link-existing expander. */
 const ServiceLinkRow = React.memo(function ServiceLinkRow({
   service,
-  unit,
   last,
   onLink,
 }: {
   service: ServiceRecord;
-  unit: DistanceUnit;
   last: boolean;
   onLink: (service: ServiceRecord) => void;
 }) {
   const { colors } = useTheme();
-  const label = serviceLabel(service.type, service.customLabel);
+  const isRTL = useIsRTL();
+  const t = useT();
+  const f = useFormat();
+  const label = serviceLabel(t, service.type, service.customLabel);
   return (
     <PressableScale
-      accessibilityLabel={`Link ${label}, ${format(new Date(service.date), 'd MMM yyyy')}, ${formatMileage(service.mileage, unit)}`}
+      accessibilityLabel={t('issues.linkA11y', {
+        label,
+        date: f.date(service.date),
+        mileage: f.mileage(service.mileage),
+      })}
       onPress={() => onLink(service)}
       style={{
         flexDirection: 'row',
@@ -87,10 +102,10 @@ const ServiceLinkRow = React.memo(function ServiceLinkRow({
       <View style={{ flex: 1 }}>
         <AppText variant="smallMedium">{label}</AppText>
         <AppText variant="caption" color="textMuted">
-          {format(new Date(service.date), 'd MMM yyyy')} · {formatMileage(service.mileage, unit)}
+          {f.date(service.date)} · {f.mileage(service.mileage)}
         </AppText>
       </View>
-      <Icon name="chevronRight" size={14} color={colors.textMuted} />
+      <Icon name={forwardChevron(isRTL)} size={14} color={colors.textMuted} />
     </PressableScale>
   );
 });
@@ -110,9 +125,10 @@ export default function IssueDetailScreen() {
 
 function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
   const { colors } = useTheme();
+  const isRTL = useIsRTL();
   const { reduced, fadeDuration } = useMotion();
-  const unit = useSettingsStore((s) => s.unit);
-  const currency = useSettingsStore((s) => s.currency);
+  const t = useT();
+  const f = useFormat();
   const services = useGarageStore((s) => s.services);
   const updateIssue = useGarageStore((s) => s.updateIssue);
   const resolveIssue = useGarageStore((s) => s.resolveIssue);
@@ -149,7 +165,7 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
   const prevStatus = React.useRef(issue.status);
   React.useEffect(() => {
     if (prevStatus.current !== 'fixed' && issue.status === 'fixed') {
-      setGlowTrigger((t) => t + 1);
+      setGlowTrigger((n) => n + 1);
     }
     if (issue.status === 'fixed') {
       setExpanded(false);
@@ -214,10 +230,10 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
   };
 
   const confirmDelete = () => {
-    Alert.alert('Delete issue?', 'This removes the issue and its photos from the record.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('issues.deleteTitle'), t('issues.deleteBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           haptic.warn();
@@ -228,20 +244,24 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
     ]);
   };
 
-  const metaCells: { label: string; value: string }[] = [
-    { label: 'Reported', value: format(new Date(issue.createdAt), 'd MMM yyyy') },
-    { label: 'Severity', value: ISSUE_SEVERITY_LABELS[issue.severity] },
-    { label: 'Status', value: ISSUE_STATUS_LABELS[issue.status] },
-    { label: 'Photos', value: String(issue.photoUris.length) },
+  const metaCells: { key: string; label: string; value: string }[] = [
+    { key: 'reported', label: t('issues.field.reported'), value: f.date(issue.createdAt) },
+    { key: 'severity', label: t('issues.field.severity'), value: severityLabel(t, issue.severity) },
+    { key: 'status', label: t('issues.field.status'), value: statusLabel(t, issue.status) },
+    { key: 'photos', label: t('issues.field.photos'), value: String(issue.photoUris.length) },
   ];
   if (issue.status === 'fixed') {
     metaCells.push({
-      label: 'Fixed',
-      value: issue.resolvedAt ? format(new Date(issue.resolvedAt), 'd MMM yyyy') : '·',
+      key: 'fixed',
+      label: t('issues.field.fixed'),
+      value: issue.resolvedAt ? f.date(issue.resolvedAt) : '·',
     });
     metaCells.push({
-      label: 'Fixed by',
-      value: linkedService ? serviceLabel(linkedService.type, linkedService.customLabel) : 'Marked by hand',
+      key: 'fixedBy',
+      label: t('issues.field.fixedBy'),
+      value: linkedService
+        ? serviceLabel(t, linkedService.type, linkedService.customLabel)
+        : t('issues.markedByHand'),
     });
   }
 
@@ -250,7 +270,7 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: space.xl4 }}>
         <Entrance index={0}>
           <PressableScale
-            accessibilityLabel="Back to issues"
+            accessibilityLabel={t('issues.backA11y')}
             onPress={() => router.back()}
             style={{
               flexDirection: 'row',
@@ -258,12 +278,12 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
               gap: space.xs,
               alignSelf: 'flex-start',
               minHeight: hitTarget,
-              paddingRight: space.md,
+              paddingEnd: space.md,
             }}
           >
-            <Icon name="chevronLeft" size={18} color={colors.accentText} />
+            <Icon name={backChevron(isRTL)} size={18} color={colors.accentText} />
             <AppText variant="label" color="accentText">
-              Issues
+              {t('nav.issues')}
             </AppText>
           </PressableScale>
         </Entrance>
@@ -302,7 +322,10 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
                   key={`${uri}-${index}`}
                   source={{ uri }}
                   contentFit="cover"
-                  accessibilityLabel={`Photo ${index + 1} of ${issue.photoUris.length}`}
+                  accessibilityLabel={t('issues.photoA11y', {
+                    index: index + 1,
+                    total: issue.photoUris.length,
+                  })}
                   style={{
                     width: PHOTO_SIZE,
                     height: PHOTO_SIZE,
@@ -327,11 +350,11 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
           >
             {metaCells.map((cell) => (
               <View
-                key={cell.label}
+                key={cell.key}
                 style={{
                   width: '50%',
                   paddingVertical: space.md,
-                  paddingRight: space.md,
+                  paddingEnd: space.md,
                   borderBottomWidth: 1,
                   borderBottomColor: colors.hairline,
                 }}
@@ -347,13 +370,13 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
 
         <Entrance index={5}>
           <AppText variant="label" color="textMuted" style={{ marginTop: space.xl2, marginBottom: space.xs }}>
-            Status
+            {t('issues.field.status')}
           </AppText>
           <SegmentedControl
             options={[
-              { value: 'open', label: 'Open', icon: 'alert' },
-              { value: 'monitoring', label: 'Monitoring', icon: 'clock' },
-              { value: 'fixed', label: 'Fixed', icon: 'check' },
+              { value: 'open', label: statusLabel(t, 'open'), icon: 'alert' },
+              { value: 'monitoring', label: statusLabel(t, 'monitoring'), icon: 'clock' },
+              { value: 'fixed', label: statusLabel(t, 'fixed'), icon: 'check' },
             ]}
             value={issue.status}
             onChange={setStatus}
@@ -363,21 +386,26 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
           {issue.status !== 'fixed' ? (
             <>
               <View style={{ marginTop: space.lg }}>
-                <Button label="Fix with a service" icon="wrench" onPress={toggleResolve} full />
+                <Button
+                  label={t('issues.fixWithService')}
+                  icon="wrench"
+                  onPress={toggleResolve}
+                  full
+                />
               </View>
               <Animated.View
                 style={[{ overflow: 'hidden' }, expandStyle]}
                 pointerEvents={expanded ? 'auto' : 'none'}
               >
                 <View
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0 }}
+                  style={{ position: 'absolute', top: 0, start: 0, end: 0 }}
                   onLayout={(e) => {
                     contentH.value = e.nativeEvent.layout.height;
                   }}
                 >
                   <View style={{ paddingTop: space.md }}>
                     <Button
-                      label="Log new service"
+                      label={t('issues.logNewService')}
                       variant="ghost"
                       icon="plus"
                       onPress={() =>
@@ -390,19 +418,18 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
                       color="textMuted"
                       style={{ marginTop: space.lg, marginBottom: space.xs }}
                     >
-                      Or link one you logged
+                      {t('issues.orLinkExisting')}
                     </AppText>
                     <View style={{ borderWidth: 1, borderColor: colors.hairline, borderRadius: radius.sm }}>
                       {vehicleServices.length === 0 ? (
                         <AppText variant="small" color="textMuted" style={{ padding: space.md }}>
-                          No services logged yet. Log one and it links here.
+                          {t('issues.noServices')}
                         </AppText>
                       ) : (
                         vehicleServices.map((service, index) => (
                           <ServiceLinkRow
                             key={service.id}
                             service={service}
-                            unit={unit}
                             last={index === vehicleServices.length - 1}
                             onLink={linkService}
                           />
@@ -416,7 +443,9 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
           ) : linkedService ? (
             <Card
               onPress={goToService}
-              accessibilityLabel={`Fixed by ${serviceLabel(linkedService.type, linkedService.customLabel)}. View service`}
+              accessibilityLabel={t('issues.fixedByA11y', {
+                label: serviceLabel(t, linkedService.type, linkedService.customLabel),
+              })}
               style={{ marginTop: space.lg, borderColor: colors.success, overflow: 'hidden' }}
             >
               <View
@@ -424,21 +453,20 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
                 style={[StyleSheet.absoluteFill, { backgroundColor: colors.success, opacity: 0.07 }]}
               />
               <AppText variant="label" color="successText" style={{ marginBottom: space.xs }}>
-                Fixed by
+                {t('issues.field.fixedBy')}
               </AppText>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
                 <Icon name="wrench" size={18} color={colors.successText} />
                 <View style={{ flex: 1 }}>
                   <AppText variant="bodyMedium">
-                    {serviceLabel(linkedService.type, linkedService.customLabel)}
+                    {serviceLabel(t, linkedService.type, linkedService.customLabel)}
                   </AppText>
                   <AppText variant="caption" color="textMuted">
-                    {format(new Date(linkedService.date), 'd MMM yyyy')} ·{' '}
-                    {formatMileage(linkedService.mileage, unit)}
-                    {linkedService.cost != null ? ` · ${formatMoney(linkedService.cost, currency)}` : ''}
+                    {f.date(linkedService.date)} · {f.mileage(linkedService.mileage)}
+                    {linkedService.cost != null ? ` · ${f.money(linkedService.cost)}` : ''}
                   </AppText>
                 </View>
-                <Icon name="chevronRight" size={16} color={colors.textMuted} />
+                <Icon name={forwardChevron(isRTL)} size={16} color={colors.textMuted} />
               </View>
             </Card>
           ) : null}
@@ -448,7 +476,7 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
           <View style={{ flexDirection: 'row', gap: space.md, marginTop: space.xl2 }}>
             <View style={{ flex: 1 }}>
               <Button
-                label="Edit issue"
+                label={t('issues.edit')}
                 variant="ghost"
                 icon="edit"
                 onPress={() => openSheet({ kind: 'reportIssue', vehicleId: vehicle.id, issue })}
@@ -456,7 +484,13 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
               />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label="Delete issue" variant="danger" icon="trash" onPress={confirmDelete} full />
+              <Button
+                label={t('issues.delete')}
+                variant="danger"
+                icon="trash"
+                onPress={confirmDelete}
+                full
+              />
             </View>
           </View>
         </Entrance>

@@ -1,5 +1,5 @@
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
-import { addDays, format } from 'date-fns';
+import { addDays } from 'date-fns';
 import { useIsFocused } from '@react-navigation/native';
 import { router } from 'expo-router';
 import React from 'react';
@@ -29,30 +29,31 @@ import {
   SectionHeader,
   type IconName,
 } from '@/components/ui';
-import { formatMileage, formatMoney } from '@/lib/format';
+import { useT, type TFunction } from '@/i18n';
+import { reminderStateLabel, serviceLabel } from '@/lib/labels';
 import {
-  REMINDER_STATE_LABELS,
   reminderStatus,
   sortByUrgency,
   type ReminderState,
   type ReminderStatus,
 } from '@/lib/reminders';
-import type { DistanceUnit, ServiceRecord, ServiceType } from '@/lib/types';
-import { serviceLabel } from '@/lib/types';
+import type { ServiceRecord, ServiceType } from '@/lib/types';
+import { useFormat, type Formatters } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
-import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
 import {
   durations,
-  fonts,
+  forwardChevron,
   hitTarget,
   radius,
   space,
   springs,
   staggerStep,
+  useDirection,
   useMotion,
   useTheme,
+  useTypeFonts,
 } from '@/theme';
 
 /**
@@ -105,32 +106,50 @@ interface ReminderSignature {
   doneAt: string | null;
 }
 
-/** Concrete urgency copy: "1,000 km or 10 days left", "Overdue by 35 days". */
-function reminderCopy(status: ReminderStatus, unit: DistanceUnit): string {
+/**
+ * Concrete urgency copy: "1,000 km or 10 days left", "Overdue by 35 days".
+ *
+ * Each case is one whole string in the dictionary. Building "Overdue by " and
+ * appending pieces would work in English and fall apart in Arabic, where the
+ * preposition and the counted noun agree with the number.
+ */
+function reminderCopy(status: ReminderStatus, t: TFunction, f: Formatters): string {
   const { rule, state, kmLeft, daysLeft } = status;
-  const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+  const days = (n: number) => t('service.reminder.days', { count: n });
 
   if (state === 'overdue') {
-    const parts: string[] = [];
-    if (kmLeft != null && kmLeft < 0) parts.push(formatMileage(-kmLeft, unit));
-    if (daysLeft != null && daysLeft < 0) parts.push(days(-daysLeft));
-    return parts.length > 0 ? `Overdue by ${parts.join(' and ')}` : 'Overdue';
+    const byDistance = kmLeft != null && kmLeft < 0 ? f.distance(-kmLeft) : null;
+    const byDays = daysLeft != null && daysLeft < 0 ? days(-daysLeft) : null;
+    if (byDistance && byDays) {
+      return t('service.reminder.overdueByBoth', { distance: byDistance, days: byDays });
+    }
+    const amount = byDistance ?? byDays;
+    return amount ? t('service.reminder.overdueBy', { amount }) : reminderStateLabel(t, state);
   }
   if (daysLeft === 0) {
-    return kmLeft != null ? `Due today · ${formatMileage(Math.max(0, kmLeft), unit)} left` : 'Due today';
+    return kmLeft != null
+      ? t('service.reminder.dueTodayLeft', { distance: f.distance(Math.max(0, kmLeft)) })
+      : t('service.reminder.dueToday');
   }
   if (kmLeft != null && daysLeft != null) {
-    return `${formatMileage(Math.max(0, kmLeft), unit)} or ${days(Math.max(0, daysLeft))} left`;
+    return t('service.reminder.leftBoth', {
+      distance: f.distance(Math.max(0, kmLeft)),
+      days: days(Math.max(0, daysLeft)),
+    });
   }
   if (kmLeft != null && rule.mileageInterval != null && rule.lastDoneMileage != null) {
-    const dueAt = rule.lastDoneMileage + rule.mileageInterval;
-    return `${formatMileage(Math.max(0, kmLeft), unit)} left · due at ${formatMileage(dueAt, unit)}`;
+    return t('service.reminder.leftDistance', {
+      distance: f.distance(Math.max(0, kmLeft)),
+      mileage: f.mileage(rule.lastDoneMileage + rule.mileageInterval),
+    });
   }
   if (daysLeft != null && rule.timeIntervalDays != null && rule.lastDoneDate != null) {
-    const dueDate = addDays(new Date(rule.lastDoneDate), rule.timeIntervalDays);
-    return `${days(Math.max(0, daysLeft))} left · due ${format(dueDate, 'd MMM yyyy')}`;
+    return t('service.reminder.leftDays', {
+      days: days(Math.max(0, daysLeft)),
+      date: f.date(addDays(new Date(rule.lastDoneDate), rule.timeIntervalDays)),
+    });
   }
-  return 'Counts from the next matching service';
+  return t('service.reminder.noAnchor');
 }
 
 /** Compact header accessory action: plus glyph and an accent verb. */
@@ -170,10 +189,12 @@ interface ReminderCardProps {
 const ReminderCard = React.memo(function ReminderCard({ status, pulse }: ReminderCardProps) {
   const { colors } = useTheme();
   const { reduced } = useMotion();
-  const unit = useSettingsStore((s) => s.unit);
+  const { isRTL } = useDirection();
+  const t = useT();
+  const f = useFormat();
   const openSheet = useSheetsStore((s) => s.open);
   const { rule, state, progress } = status;
-  const copy = reminderCopy(status, unit);
+  const copy = reminderCopy(status, t, f);
   const overdue = state === 'overdue';
   const trackColor =
     state === 'overdue'
@@ -228,7 +249,11 @@ const ReminderCard = React.memo(function ReminderCard({ status, pulse }: Reminde
       accessible={false}
       onPress={openEdit}
       onLongPress={openEdit}
-      accessibilityLabel={`${status.label}. ${REMINDER_STATE_LABELS[state]}. ${copy}. Opens the reminder editor`}
+      accessibilityLabel={t('service.reminder.cardA11y', {
+        label: status.label,
+        state: reminderStateLabel(t, state),
+        copy,
+      })}
       style={[{ marginBottom: space.md }, overdue && { borderColor: colors.danger }]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -239,7 +264,7 @@ const ReminderCard = React.memo(function ReminderCard({ status, pulse }: Reminde
             color={overdue ? colors.dangerText : colors.textSecondary}
           />
         </Animated.View>
-        <AppText variant="title" numberOfLines={1} style={{ flex: 1, marginRight: space.sm }}>
+        <AppText variant="title" numberOfLines={1} style={{ flex: 1, marginEnd: space.sm }}>
           {status.label}
         </AppText>
         <ReminderPill state={state} />
@@ -266,10 +291,13 @@ const ReminderCard = React.memo(function ReminderCard({ status, pulse }: Reminde
               position: 'absolute',
               top: 0,
               bottom: 0,
-              left: 0,
-              right: 0,
+              start: 0,
+              end: 0,
               backgroundColor: trackColor,
-              transformOrigin: 'left',
+              // transformOrigin is measured from the physical left edge whatever
+              // the direction, so the fill has to be told to grow from the start
+              // edge by hand. Yoga flips the box; it does not flip this.
+              transformOrigin: isRTL ? 'right' : 'left',
             },
             fillStyle,
           ]}
@@ -285,23 +313,23 @@ const ReminderCard = React.memo(function ReminderCard({ status, pulse }: Reminde
         }}
       >
         <PressableScale
-          accessibilityLabel={`Mark ${status.label} done`}
+          accessibilityLabel={t('service.reminder.markDoneA11y', { label: status.label })}
           onPress={markDone}
           style={{
             minHeight: hitTarget,
             flexDirection: 'row',
             alignItems: 'center',
             gap: space.xs,
-            paddingRight: space.sm,
+            paddingEnd: space.sm,
           }}
         >
           <Icon name="check" size={16} color={colors.accentText} strokeWidth={1.8} />
           <AppText variant="smallMedium" color="accentText">
-            Mark done
+            {t('service.reminder.markDone')}
           </AppText>
         </PressableScale>
         <PressableScale
-          accessibilityLabel={`Edit ${status.label} reminder`}
+          accessibilityLabel={t('service.reminder.editA11y', { label: status.label })}
           onPress={openEdit}
           style={{ minWidth: hitTarget, minHeight: hitTarget, alignItems: 'center', justifyContent: 'center' }}
         >
@@ -339,12 +367,20 @@ const YearHeader = React.memo(function YearHeader({ year }: { year: number }) {
 /** One logged service: glyph in a quiet ring, label, mono stamp, cost. */
 const ServiceRow = React.memo(function ServiceRow({ service }: { service: ServiceRecord }) {
   const { colors } = useTheme();
-  const unit = useSettingsStore((s) => s.unit);
-  const currency = useSettingsStore((s) => s.currency);
-  const label = serviceLabel(service.type, service.customLabel);
-  const dateStr = format(new Date(service.date), 'd MMM yyyy');
-  const kmStr = formatMileage(service.mileage, unit);
-  const costStr = service.cost != null ? formatMoney(service.cost, currency) : null;
+  const { isRTL } = useDirection();
+  const typeFonts = useTypeFonts();
+  const t = useT();
+  const f = useFormat();
+  const label = serviceLabel(t, service.type, service.customLabel);
+  const dateStr = f.date(service.date);
+  const kmStr = f.mileage(service.mileage);
+  const costStr = service.cost != null ? f.money(service.cost) : null;
+
+  // The stamp is Chivo Mono for its digits. In Arabic the same line carries a
+  // month name and the unit suffix, and Chivo Mono has no Arabic glyphs at all,
+  // which is exactly why arabicFonts leaves the mono role out: fall back to the
+  // caption's own face rather than let the system pick one.
+  const stampFamily = isRTL ? typeFonts.body : typeFonts.mono;
 
   const openDetail = () => {
     // The detail route belongs to the timeline feature. During concurrent
@@ -357,7 +393,11 @@ const ServiceRow = React.memo(function ServiceRow({ service }: { service: Servic
 
   return (
     <PressableScale
-      accessibilityLabel={`${label}, ${dateStr}, ${kmStr}${costStr ? `, ${costStr}` : ''}. Opens service details`}
+      accessibilityLabel={
+        costStr
+          ? t('service.row.a11yCost', { label, date: dateStr, mileage: kmStr, cost: costStr })
+          : t('service.row.a11y', { label, date: dateStr, mileage: kmStr })
+      }
       onPress={openDetail}
       style={{
         flexDirection: 'row',
@@ -390,7 +430,7 @@ const ServiceRow = React.memo(function ServiceRow({ service }: { service: Servic
         <AppText
           variant="caption"
           color="textMuted"
-          style={{ fontFamily: fonts.mono, marginTop: space.xs2 }}
+          style={{ fontFamily: stampFamily, marginTop: space.xs2 }}
         >
           {dateStr} · {kmStr}
         </AppText>
@@ -400,7 +440,8 @@ const ServiceRow = React.memo(function ServiceRow({ service }: { service: Servic
           {costStr}
         </AppText>
       ) : null}
-      <Icon name="chevronRight" size={14} color={colors.textMuted} />
+      {/* The disclosure chevron points at the edge the detail slides in from. */}
+      <Icon name={forwardChevron(isRTL)} size={14} color={colors.textMuted} />
     </PressableScale>
   );
 });
@@ -408,6 +449,7 @@ const ServiceRow = React.memo(function ServiceRow({ service }: { service: Servic
 /** Inline empty state for the reminders block, lighter than a full-screen one. */
 function RemindersEmptyCard({ onAdd }: { onAdd: () => void }) {
   const { colors } = useTheme();
+  const t = useT();
   return (
     <Card style={{ alignItems: 'center', paddingVertical: space.xl2 }}>
       <View
@@ -426,7 +468,7 @@ function RemindersEmptyCard({ onAdd }: { onAdd: () => void }) {
         <Icon name="clock" size={24} color={colors.accentText} />
       </View>
       <AppText variant="title" center style={{ marginBottom: space.xs }}>
-        No reminders yet
+        {t('service.reminders.emptyTitle')}
       </AppText>
       <AppText
         variant="small"
@@ -434,9 +476,9 @@ function RemindersEmptyCard({ onAdd }: { onAdd: () => void }) {
         center
         style={{ marginBottom: space.lg, maxWidth: 280 }}
       >
-        Set one and Garage will nag you at the right mileage or date.
+        {t('service.reminders.emptyBody')}
       </AppText>
-      <Button label="Add reminder" variant="ghost" onPress={onAdd} />
+      <Button label={t('service.reminders.add')} variant="ghost" onPress={onAdd} />
     </Card>
   );
 }
@@ -447,6 +489,7 @@ export default function MaintenanceScreen() {
   const services = useGarageStore((s) => s.services);
   const openSheet = useSheetsStore((s) => s.open);
   const { reduced, stagger, fadeDuration } = useMotion();
+  const t = useT();
   // Tabs stay mounted once visited, so the reward moment has to know whether
   // this screen is the one on screen.
   const focused = useIsFocused();
@@ -455,10 +498,10 @@ export default function MaintenanceScreen() {
     () =>
       vehicle
         ? sortByUrgency(
-            reminders.filter((r) => r.vehicleId === vehicle.id).map((r) => reminderStatus(r, vehicle))
+            reminders.filter((r) => r.vehicleId === vehicle.id).map((r) => reminderStatus(r, vehicle, t))
           )
         : [],
-    [reminders, vehicle]
+    [reminders, vehicle, t]
   );
 
   const history = React.useMemo(
@@ -576,9 +619,13 @@ export default function MaintenanceScreen() {
       case 'remindersHeader':
         return (
           <SectionHeader
-            overline="Reminders"
-            title="Coming up"
-            accessory={statuses.length > 0 ? <HeaderAction label="Add reminder" onPress={addReminder} /> : undefined}
+            overline={t('service.reminders.overline')}
+            title={t('service.reminders.title')}
+            accessory={
+              statuses.length > 0 ? (
+                <HeaderAction label={t('service.reminders.add')} onPress={addReminder} />
+              ) : undefined
+            }
           />
         );
       case 'reminder':
@@ -588,9 +635,13 @@ export default function MaintenanceScreen() {
       case 'historyHeader':
         return (
           <SectionHeader
-            overline="History"
-            title="Service log"
-            accessory={history.length > 0 ? <HeaderAction label="Log service" onPress={logService} /> : undefined}
+            overline={t('service.history.overline')}
+            title={t('service.history.title')}
+            accessory={
+              history.length > 0 ? (
+                <HeaderAction label={t('service.history.log')} onPress={logService} />
+              ) : undefined
+            }
           />
         );
       case 'year':
@@ -601,9 +652,9 @@ export default function MaintenanceScreen() {
         return (
           <EmptyState
             icon="wrench"
-            title="No services logged"
-            body="Log the first service to start this car's record."
-            actionLabel="Log service"
+            title={t('service.history.emptyTitle')}
+            body={t('service.history.emptyBody')}
+            actionLabel={t('service.history.log')}
             onAction={logService}
           />
         );

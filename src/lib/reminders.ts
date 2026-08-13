@@ -1,15 +1,10 @@
 import { addDays, differenceInCalendarDays } from 'date-fns';
 
+import type { TFunction } from '@/i18n';
+import { serviceLabel } from './labels';
 import type { ReminderRule, Vehicle } from './types';
-import { serviceLabel } from './types';
 
 export type ReminderState = 'upcoming' | 'dueSoon' | 'overdue';
-
-export const REMINDER_STATE_LABELS: Record<ReminderState, string> = {
-  upcoming: 'Upcoming',
-  dueSoon: 'Due soon',
-  overdue: 'Overdue',
-};
 
 /** Due soon inside these windows. */
 export const DUE_SOON_KM = 1000;
@@ -27,7 +22,12 @@ export interface ReminderStatus {
   label: string;
 }
 
-export function reminderStatus(rule: ReminderRule, vehicle: Vehicle, now: Date = new Date()): ReminderStatus {
+export function reminderStatus(
+  rule: ReminderRule,
+  vehicle: Vehicle,
+  t: TFunction,
+  now: Date = new Date()
+): ReminderStatus {
   let kmLeft: number | null = null;
   let kmProgress = 0;
   if (rule.mileageInterval != null && rule.lastDoneMileage != null) {
@@ -56,7 +56,7 @@ export function reminderStatus(rule: ReminderRule, vehicle: Vehicle, now: Date =
     kmLeft,
     daysLeft,
     progress: Math.min(1, Math.max(0, Math.max(kmProgress, timeProgress))),
-    label: serviceLabel(rule.serviceType, rule.customLabel),
+    label: serviceLabel(t, rule.serviceType, rule.customLabel),
   };
 }
 

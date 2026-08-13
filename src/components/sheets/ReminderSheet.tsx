@@ -1,9 +1,12 @@
 import React from 'react';
 import { Alert, View } from 'react-native';
 
+import { useT } from '@/i18n';
 import { displayToKm, kmToDisplay } from '@/lib/format';
+import { serviceLabel } from '@/lib/labels';
 import type { ReminderRule, ServiceType } from '@/lib/types';
-import { SERVICE_TYPES, SERVICE_TYPE_LABELS, serviceLabel } from '@/lib/types';
+import { SERVICE_TYPES } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { haptic, hitTarget, space, useTheme } from '@/theme';
@@ -20,6 +23,8 @@ export interface ReminderSheetProps {
 /** Recurring service reminder: by km, by days, or both. */
 export function ReminderSheet({ vehicleId, rule, onClose }: ReminderSheetProps) {
   const sheetRef = React.useRef<GarageSheetHandle>(null);
+  const t = useT();
+  const f = useFormat();
   const { colors } = useTheme();
   const unit = useSettingsStore((s) => s.unit);
   const vehicle = useGarageStore((s) => s.vehicles.find((v) => v.id === vehicleId));
@@ -41,12 +46,14 @@ export function ReminderSheet({ vehicleId, rule, onClose }: ReminderSheetProps) 
     const nextErrors: Record<string, string> = {};
     const kmNum = mileageInterval.trim() === '' ? null : Number(mileageInterval.replace(/[^0-9]/g, ''));
     const monthsNum = months.trim() === '' ? null : Number(months.replace(/[^0-9]/g, ''));
-    if (serviceType === 'custom' && !customLabel.trim()) nextErrors.customLabel = 'Name the service first.';
-    if (kmNum == null && monthsNum == null) {
-      nextErrors.mileageInterval = 'Set a distance or time interval, or both.';
+    if (serviceType === 'custom' && !customLabel.trim()) {
+      nextErrors.customLabel = t('sheets.field.serviceNameError');
     }
-    if (kmNum != null && kmNum <= 0) nextErrors.mileageInterval = 'Enter a distance like 10000.';
-    if (monthsNum != null && monthsNum <= 0) nextErrors.months = 'Enter months like 6.';
+    if (kmNum == null && monthsNum == null) {
+      nextErrors.mileageInterval = t('sheets.reminder.intervalError');
+    }
+    if (kmNum != null && kmNum <= 0) nextErrors.mileageInterval = t('sheets.reminder.distanceError');
+    if (monthsNum != null && monthsNum <= 0) nextErrors.months = t('sheets.reminder.monthsError');
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -72,10 +79,10 @@ export function ReminderSheet({ vehicleId, rule, onClose }: ReminderSheetProps) 
 
   const confirmDelete = () => {
     if (!rule) return;
-    Alert.alert('Delete reminder', 'Garage stops tracking this service. Logged history stays.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('sheets.reminder.delete'), t('sheets.reminder.deleteBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           haptic.warn();
@@ -86,54 +93,65 @@ export function ReminderSheet({ vehicleId, rule, onClose }: ReminderSheetProps) 
   };
 
   return (
-    <GarageSheet ref={sheetRef} title={rule ? 'Edit reminder' : 'Add reminder'} onClose={onClose} snapPoints={['72%']}>
+    <GarageSheet
+      ref={sheetRef}
+      title={rule ? t('sheets.reminder.edit') : t('sheets.reminder.add')}
+      onClose={onClose}
+      snapPoints={['72%']}
+    >
       <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-        Service
+        {t('sheets.reminder.service')}
       </AppText>
       <View style={{ marginBottom: space.lg }}>
         <SegmentedControl
           wrap
-          options={SERVICE_TYPES.map((t) => ({ value: t, label: SERVICE_TYPE_LABELS[t] }))}
+          options={SERVICE_TYPES.map((value) => ({ value, label: serviceLabel(t, value) }))}
           value={serviceType}
           onChange={setServiceType}
         />
       </View>
       {serviceType === 'custom' ? (
         <Field
-          label="Service name"
+          label={t('sheets.field.serviceName')}
           value={customLabel}
           onChangeText={setCustomLabel}
-          placeholder="Brake fluid"
+          placeholder={t('sheets.field.serviceNamePlaceholder')}
           error={errors.customLabel}
         />
       ) : null}
       <FieldRow>
         <Field
-          label="Every"
+          label={t('sheets.reminder.every')}
           value={mileageInterval}
           onChangeText={setMileageInterval}
           keyboardType="number-pad"
           placeholder="10000"
-          unit={unit}
+          unit={f.unitLabel}
           error={errors.mileageInterval}
         />
         <Field
-          label="And / or every"
+          label={t('sheets.reminder.andOrEvery')}
           value={months}
           onChangeText={setMonths}
           keyboardType="number-pad"
           placeholder="6"
-          unit="months"
+          unit={t('sheets.reminder.months')}
           error={errors.months}
         />
       </FieldRow>
       <AppText variant="caption" color="textMuted" style={{ marginBottom: space.xl }}>
-        Counted from the last time this service was logged. Logging a matching service resets it automatically.
+        {t('sheets.reminder.hint')}
       </AppText>
-      <Button label={rule ? 'Save changes' : 'Add reminder'} onPress={save} full />
+      <Button
+        label={rule ? t('sheets.action.saveChanges') : t('sheets.reminder.add')}
+        onPress={save}
+        full
+      />
       {rule ? (
         <PressableScale
-          accessibilityLabel={`Delete the ${serviceLabel(rule.serviceType, rule.customLabel)} reminder`}
+          accessibilityLabel={t('sheets.reminder.deleteA11y', {
+            label: serviceLabel(t, rule.serviceType, rule.customLabel),
+          })}
           onPress={confirmDelete}
           style={{
             minHeight: hitTarget,
@@ -146,7 +164,7 @@ export function ReminderSheet({ vehicleId, rule, onClose }: ReminderSheetProps) 
         >
           <Icon name="trash" size={16} color={colors.dangerText} />
           <AppText variant="smallMedium" color="dangerText">
-            Delete reminder
+            {t('sheets.reminder.delete')}
           </AppText>
         </PressableScale>
       ) : null}

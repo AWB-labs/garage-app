@@ -1,9 +1,9 @@
-import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
+import { Canvas, Group, Path, Skia, vec } from '@shopify/react-native-skia';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
-import { useMotion, useTheme } from '@/theme';
+import { useDirection, useMotion, useTheme } from '@/theme';
 
 /**
  * Signature moment 3: the living timeline rail. ONE absolutely positioned
@@ -19,6 +19,11 @@ import { useMotion, useTheme } from '@/theme';
  * drawn to where the user has scrolled and is never short of the visible area.
  * Printed km values are not drawn here: Skia text is heavy, so the rows carry
  * the mono captions instead.
+ *
+ * The rail sits beside the content column, so in Arabic it belongs on the other
+ * side of it. Skia draws in its own coordinates and Yoga cannot reach in, so the
+ * whole tape is mirrored about the canvas centre instead: `x` stays a distance
+ * from the left, the way the caller and the path builder both read it.
  */
 
 /** Width of the left gutter column every timeline row reserves for its node glyph. */
@@ -66,6 +71,7 @@ export const TimelineRail = React.memo(function TimelineRail({
 }: TimelineRailProps) {
   const { colors } = useTheme();
   const { reduced } = useMotion();
+  const { mirror } = useDirection();
 
   const { minorPath, majorPath } = React.useMemo(() => {
     const minor = Skia.Path.Make();
@@ -111,10 +117,12 @@ export const TimelineRail = React.memo(function TimelineRail({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Group transform={translate}>
-        <Group clip={clipRect}>
-          <Path path={minorPath} style="stroke" strokeWidth={1} color={colors.hairline} />
-          <Path path={majorPath} style="stroke" strokeWidth={1} color={colors.textMuted} />
+      <Group transform={mirror} origin={vec(width / 2, 0)}>
+        <Group transform={translate}>
+          <Group clip={clipRect}>
+            <Path path={minorPath} style="stroke" strokeWidth={1} color={colors.hairline} />
+            <Path path={majorPath} style="stroke" strokeWidth={1} color={colors.textMuted} />
+          </Group>
         </Group>
       </Group>
     </Canvas>

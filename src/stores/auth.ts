@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { create } from 'zustand';
 
+import { t } from '@/i18n';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 /**
@@ -36,29 +37,33 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 
-/** Supabase's wording leaks implementation. Garage speaks plainly. */
+/**
+ * Supabase's wording leaks implementation. Garage speaks plainly, and in the
+ * reader's language: this runs outside React, so it takes the module-level `t`,
+ * which resolves against the language at the moment the message is produced.
+ */
 function readableError(message: string): string {
   const m = message.toLowerCase();
-  if (m.includes('invalid login credentials')) return 'That email and password do not match.';
-  if (m.includes('email not confirmed')) return 'Confirm your email address first, then sign in.';
+  if (m.includes('invalid login credentials')) return t('auth.error.credentials');
+  if (m.includes('email not confirmed')) return t('auth.error.notConfirmed');
   if (m.includes('user already registered') || m.includes('already been registered')) {
-    return 'That email already has an account. Sign in instead.';
+    return t('auth.error.alreadyRegistered');
   }
-  if (m.includes('password should be at least')) return 'Use a password of at least 6 characters.';
+  if (m.includes('password should be at least')) return t('auth.error.weakPassword');
   if (m.includes('unable to validate email') || m.includes('invalid format')) {
-    return 'That does not look like an email address.';
+    return t('auth.error.invalidEmail');
   }
   if (m.includes('network') || m.includes('fetch')) {
-    return 'Cannot reach the server. Check your connection.';
+    return t('auth.error.offline');
   }
   if (m.includes('rate limit') || m.includes('too many')) {
-    return 'Too many attempts. Wait a minute and try again.';
+    return t('auth.error.rateLimited');
   }
   if (m.includes('token has expired') || m.includes('otp_expired')) {
-    return 'That code has expired. Ask for a new one.';
+    return t('auth.error.codeExpired');
   }
   if (m.includes('invalid') && (m.includes('token') || m.includes('otp'))) {
-    return 'That code is not right. Check it and try again.';
+    return t('auth.error.codeWrong');
   }
   return message;
 }
@@ -98,7 +103,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   signIn: async (email, password) => {
     const supabase = getSupabase();
-    if (!supabase) return { ok: false, error: 'Sync is not configured in this build.' };
+    if (!supabase) return { ok: false, error: t('auth.error.notConfigured') };
     set({ busy: true });
     try {
       const { error } = await supabase.auth.signInWithPassword({
@@ -114,7 +119,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   signUp: async (email, password) => {
     const supabase = getSupabase();
-    if (!supabase) return { ok: false, error: 'Sync is not configured in this build.' };
+    if (!supabase) return { ok: false, error: t('auth.error.notConfigured') };
     set({ busy: true });
     try {
       const { data, error } = await supabase.auth.signUp({
@@ -143,7 +148,7 @@ export const useAuthStore = create<AuthState>((set) => ({
    */
   verifyCode: async (email, code) => {
     const supabase = getSupabase();
-    if (!supabase) return { ok: false, error: 'Sync is not configured in this build.' };
+    if (!supabase) return { ok: false, error: t('auth.error.notConfigured') };
     set({ busy: true });
     try {
       const { error } = await supabase.auth.verifyOtp({
@@ -160,7 +165,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   resendCode: async (email) => {
     const supabase = getSupabase();
-    if (!supabase) return { ok: false, error: 'Sync is not configured in this build.' };
+    if (!supabase) return { ok: false, error: t('auth.error.notConfigured') };
     set({ busy: true });
     try {
       const { error } = await supabase.auth.resend({

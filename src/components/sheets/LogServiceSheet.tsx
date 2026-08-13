@@ -1,14 +1,16 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { format } from 'date-fns';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import React from 'react';
 import { Alert, Platform, View } from 'react-native';
 
-import { displayToKm, kmToDisplay } from '@/lib/format';
+import { useLanguage, useT } from '@/i18n';
+import { currencyLabel, displayToKm, kmToDisplay } from '@/lib/format';
+import { serviceLabel } from '@/lib/labels';
 import { persistPhoto } from '@/lib/photos';
 import type { ServiceRecord, ServiceType } from '@/lib/types';
-import { SERVICE_TYPES, SERVICE_TYPE_LABELS, serviceLabel } from '@/lib/types';
+import { SERVICE_TYPES } from '@/lib/types';
+import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
@@ -52,6 +54,9 @@ export function LogServiceSheet({
   onClose,
 }: LogServiceSheetProps) {
   const sheetRef = React.useRef<GarageSheetHandle>(null);
+  const t = useT();
+  const f = useFormat();
+  const language = useLanguage();
   const { colors } = useTheme();
   const unit = useSettingsStore((s) => s.unit);
   const currency = useSettingsStore((s) => s.currency);
@@ -109,7 +114,7 @@ export function LogServiceSheet({
       const persisted = result.assets.map((asset) => persistPhoto(asset.uri));
       setPhotoUris((prev) => [...prev, ...persisted]);
     } catch {
-      setPhotoError("Couldn't open your photo library. Try again.");
+      setPhotoError(t('sheets.service.photoError'));
     }
   };
 
@@ -121,11 +126,15 @@ export function LogServiceSheet({
     const nextErrors: Record<string, string> = {};
     const mileageNum = Number(mileage.replace(/[^0-9.]/g, ''));
     const costNum = cost.trim() === '' ? null : Number(cost.replace(/[^0-9.]/g, ''));
-    if (type === 'custom' && !customLabel.trim()) nextErrors.customLabel = 'Name the service first.';
-    if (mileage.trim() === '' || Number.isNaN(mileageNum) || mileageNum < 0) {
-      nextErrors.mileage = 'Enter the odometer at service time.';
+    if (type === 'custom' && !customLabel.trim()) {
+      nextErrors.customLabel = t('sheets.field.serviceNameError');
     }
-    if (costNum != null && (Number.isNaN(costNum) || costNum < 0)) nextErrors.cost = 'Enter a cost like 1450.';
+    if (mileage.trim() === '' || Number.isNaN(mileageNum) || mileageNum < 0) {
+      nextErrors.mileage = t('sheets.service.mileageError');
+    }
+    if (costNum != null && (Number.isNaN(costNum) || costNum < 0)) {
+      nextErrors.cost = t('sheets.service.costError');
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -150,10 +159,10 @@ export function LogServiceSheet({
 
   const confirmDelete = () => {
     if (!service) return;
-    Alert.alert('Delete service', "Removes this record from the car's history. This can't be undone.", [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('sheets.service.delete'), t('sheets.service.deleteBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
           haptic.warn();
@@ -164,7 +173,12 @@ export function LogServiceSheet({
   };
 
   return (
-    <GarageSheet ref={sheetRef} title={service ? 'Edit service' : 'Log service'} onClose={onClose} snapPoints={['88%']}>
+    <GarageSheet
+      ref={sheetRef}
+      title={service ? t('sheets.service.edit') : t('sheets.service.log')}
+      onClose={onClose}
+      snapPoints={['88%']}
+    >
       {issue ? (
         <View
           style={{
@@ -181,28 +195,32 @@ export function LogServiceSheet({
         >
           <Icon name="check" size={16} color={colors.successText} />
           <AppText variant="small" color="textSecondary" style={{ flex: 1 }}>
-            Saving marks "{issue.title}" as fixed.
+            {t('sheets.service.resolves', { title: issue.title })}
           </AppText>
         </View>
       ) : null}
 
       <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-        Type
+        {t('sheets.service.type')}
       </AppText>
       <View style={{ marginBottom: space.lg }}>
         <SegmentedControl
           wrap
-          options={SERVICE_TYPES.map((t) => ({ value: t, label: SERVICE_TYPE_LABELS[t], icon: TYPE_ICONS[t] }))}
+          options={SERVICE_TYPES.map((value) => ({
+            value,
+            label: serviceLabel(t, value),
+            icon: TYPE_ICONS[value],
+          }))}
           value={type}
           onChange={setType}
         />
       </View>
       {type === 'custom' ? (
         <Field
-          label="Service name"
+          label={t('sheets.field.serviceName')}
           value={customLabel}
           onChangeText={setCustomLabel}
-          placeholder="Brake fluid"
+          placeholder={t('sheets.field.serviceNamePlaceholder')}
           error={errors.customLabel}
         />
       ) : null}
@@ -218,16 +236,18 @@ export function LogServiceSheet({
         >
           <Icon name="clock" size={12} color={colors.textMuted} />
           <AppText variant="caption" color="textMuted">
-            Resets the {serviceLabel(matchingReminder.serviceType, matchingReminder.customLabel)} reminder.
+            {t('sheets.service.resetsReminder', {
+              label: serviceLabel(t, matchingReminder.serviceType, matchingReminder.customLabel),
+            })}
           </AppText>
         </View>
       ) : null}
 
       <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-        Date
+        {t('sheets.service.date')}
       </AppText>
       <PressableScale
-        accessibilityLabel={`Date: ${format(date, 'd MMM yyyy')}`}
+        accessibilityLabel={t('sheets.service.dateA11y', { date: f.date(date) })}
         onPress={() => setShowDatePicker(true)}
         style={{
           minHeight: 48,
@@ -242,13 +262,16 @@ export function LogServiceSheet({
           marginBottom: space.lg,
         }}
       >
-        <AppText>{format(date, 'd MMM yyyy')}</AppText>
+        <AppText>{f.date(date)}</AppText>
         <Icon name="calendar" size={18} color={colors.textSecondary} />
       </PressableScale>
       {showDatePicker ? (
+        // The iOS spinner writes its own month names, so it is told the language
+        // too. Android takes it from the system and ignores the prop.
         <DateTimePicker
           value={date}
           mode="date"
+          locale={language === 'ar' ? 'ar-EG' : 'en-US'}
           maximumDate={new Date()}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}
           onChange={(event, selected) => {
@@ -261,35 +284,40 @@ export function LogServiceSheet({
 
       <FieldRow>
         <Field
-          label="Mileage"
+          label={t('sheets.field.mileage')}
           value={mileage}
           onChangeText={setMileage}
           keyboardType="number-pad"
-          unit={unit}
+          unit={f.unitLabel}
           error={errors.mileage}
         />
         <Field
-          label="Cost"
+          label={t('sheets.service.cost')}
           value={cost}
           onChangeText={setCost}
           keyboardType="decimal-pad"
-          placeholder="Optional"
-          unit={currency}
+          placeholder={t('common.optional')}
+          unit={currencyLabel(t, currency)}
           error={errors.cost}
         />
       </FieldRow>
-      <Field label="Shop" value={shop} onChangeText={setShop} placeholder="Optional" />
       <Field
-        label="Notes"
+        label={t('sheets.service.shop')}
+        value={shop}
+        onChangeText={setShop}
+        placeholder={t('common.optional')}
+      />
+      <Field
+        label={t('sheets.service.notes')}
         value={notes}
         onChangeText={setNotes}
-        placeholder="Parts, brands, anything worth remembering"
+        placeholder={t('sheets.service.notesPlaceholder')}
         multiline
         style={{ minHeight: 80, textAlignVertical: 'top' }}
       />
 
       <AppText variant="label" color="textMuted" style={{ marginBottom: space.xs }}>
-        Receipts
+        {t('sheets.service.receipts')}
       </AppText>
       <View
         style={{
@@ -304,7 +332,7 @@ export function LogServiceSheet({
             <Image
               source={{ uri }}
               contentFit="cover"
-              accessibilityLabel={`Receipt photo ${index + 1}`}
+              accessibilityLabel={t('sheets.service.receiptPhoto', { index: index + 1 })}
               style={{
                 width: PHOTO_TILE,
                 height: PHOTO_TILE,
@@ -313,13 +341,13 @@ export function LogServiceSheet({
               }}
             />
             <PressableScale
-              accessibilityLabel={`Remove receipt photo ${index + 1}`}
+              accessibilityLabel={t('sheets.service.removeReceipt', { index: index + 1 })}
               hitSlop={REMOVE_HIT_SLOP}
               onPress={() => removePhoto(index)}
               style={{
                 position: 'absolute',
                 top: -space.xs,
-                right: -space.xs,
+                end: -space.xs,
                 width: REMOVE_SIZE,
                 height: REMOVE_SIZE,
                 borderRadius: radius.pill,
@@ -335,7 +363,7 @@ export function LogServiceSheet({
           </View>
         ))}
         <PressableScale
-          accessibilityLabel="Add photo"
+          accessibilityLabel={t('sheets.action.addPhoto')}
           onPress={addPhotos}
           style={{
             width: PHOTO_TILE,
@@ -358,10 +386,16 @@ export function LogServiceSheet({
         </AppText>
       ) : null}
 
-      <Button label={service ? 'Save changes' : 'Log service'} onPress={save} full />
+      <Button
+        label={service ? t('sheets.action.saveChanges') : t('sheets.service.log')}
+        onPress={save}
+        full
+      />
       {service ? (
         <PressableScale
-          accessibilityLabel={`Delete this ${serviceLabel(service.type, service.customLabel)} record`}
+          accessibilityLabel={t('sheets.service.deleteA11y', {
+            label: serviceLabel(t, service.type, service.customLabel),
+          })}
           onPress={confirmDelete}
           style={{
             minHeight: hitTarget,
@@ -374,7 +408,7 @@ export function LogServiceSheet({
         >
           <Icon name="trash" size={16} color={colors.dangerText} />
           <AppText variant="smallMedium" color="dangerText">
-            Delete service
+            {t('sheets.service.delete')}
           </AppText>
         </PressableScale>
       ) : null}

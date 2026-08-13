@@ -12,9 +12,20 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { useT } from '@/i18n';
+import { severityLabel } from '@/lib/labels';
 import type { IssueSeverity } from '@/lib/types';
-import { ISSUE_SEVERITY_LABELS } from '@/lib/types';
-import { durations, haptic, space, springs, useMotion, useTheme, type ColorToken } from '@/theme';
+import {
+  durations,
+  haptic,
+  pinLeft,
+  space,
+  springs,
+  useDirection,
+  useMotion,
+  useTheme,
+  type ColorToken,
+} from '@/theme';
 import { AppText } from '@/components/ui';
 import { useSheetGestures } from '@/components/sheets/GarageSheet';
 
@@ -76,10 +87,17 @@ function ZoneArc({
  * sheet is still draggable by its handle and dismissable from the backdrop, and
  * the sheet content still scrolls anywhere outside the dial. Taps and the
  * accessibility actions cover absolute selection everywhere on the face.
+ *
+ * The face does not mirror under RTL: Low stays on the left of the arc and
+ * Critical on the right, because a gauge is an instrument and reads the same in
+ * every language. Everything positioned in the canvas's coordinates, the detent
+ * labels and the tap zones, is pinned to that face rather than to the layout.
  */
 export const SeverityDial = React.memo(function SeverityDial({ value, onChange }: SeverityDialProps) {
   const { colors } = useTheme();
   const { reduced } = useMotion();
+  const { isRTL } = useDirection();
+  const t = useT();
   const [width, setWidth] = React.useState(0);
   const sheetGestures = useSheetGestures();
 
@@ -259,8 +277,8 @@ export const SeverityDial = React.memo(function SeverityDial({ value, onChange }
       <View
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Severity"
-        accessibilityValue={{ text: ISSUE_SEVERITY_LABELS[value] }}
+        accessibilityLabel={t('sheets.issue.severity')}
+        accessibilityValue={{ text: severityLabel(t, value) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={onAccessibilityAction}
         onLayout={onLayout}
@@ -289,19 +307,36 @@ export const SeverityDial = React.memo(function SeverityDial({ value, onChange }
                   pointerEvents="none"
                   style={{
                     position: 'absolute',
-                    left: lx - LABEL_BOX_WIDTH / 2,
+                    // lx is a canvas coordinate, and the canvas never mirrors, so
+                    // the label pins to that physical offset in both directions.
+                    ...pinLeft(isRTL, lx - LABEL_BOX_WIDTH / 2),
                     top: ly - 8,
                     width: LABEL_BOX_WIDTH,
                     alignItems: 'center',
                   }}
                 >
                   <AppText variant="label" color={value === sev ? ZONE_TOKENS[sev] : 'textMuted'}>
-                    {ISSUE_SEVERITY_LABELS[sev]}
+                    {severityLabel(t, sev)}
                   </AppText>
                 </View>
               );
             })}
-            <View style={{ position: 'absolute', left: 0, top: 0, right: 0, height, flexDirection: 'row' }}>
+            {/*
+              Pinned ltr: these three zones sit over the arc, and the arc does not
+              mirror. A logical row would reverse them and put the Low zone over
+              the Critical sector on an Arabic screen.
+            */}
+            <View
+              style={{
+                position: 'absolute',
+                start: 0,
+                top: 0,
+                end: 0,
+                height,
+                flexDirection: 'row',
+                direction: 'ltr',
+              }}
+            >
               {SEVERITIES.map((sev, i) => (
                 <Pressable
                   key={sev}
@@ -313,7 +348,7 @@ export const SeverityDial = React.memo(function SeverityDial({ value, onChange }
               ))}
             </View>
             <AppText variant="label" color={ZONE_TOKENS[value]} center style={{ marginTop: space.xs }}>
-              {ISSUE_SEVERITY_LABELS[value]}
+              {severityLabel(t, value)}
             </AppText>
           </>
         ) : null}

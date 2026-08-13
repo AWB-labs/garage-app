@@ -82,8 +82,20 @@ npx expo export --platform android   # full bundle verification
 | Issues | Severity picked on a draggable dial with haptic detents; resolve an issue by linking or logging the service that fixed it |
 | Notes | Searchable, pinnable, spring-reordering |
 | Stats | One oversized spend numeral, spring-grown Skia bar chart, honest category rows |
-| Settings | Theme (dark-first, light "spec sheet" mode), km/mi, currency, JSON export, optional studio car imagery key, account and sync status |
+| Settings | Language (English, Arabic, or follow the phone), theme (dark-first, light "spec sheet" mode), km/mi, currency, JSON and PDF export, optional studio car imagery key, account and sync status |
 | Sharing | Per car: who can see it, their role, pending invitations. Only when a backend is configured |
+
+### English and Arabic
+
+Both languages ship, and Arabic mirrors the whole interface. Switching is instant: direction is a Yoga `direction` style on the root view rather than `I18nManager.forceRTL`, so there is no restart, and the two can be flipped back and forth while you are looking at a screen.
+
+Arabic sets in Cairo and IBM Plex Sans Arabic on taller line boxes, with the mono label role losing its tracking and uppercase because Arabic is cursive. Numerals stay Western in both languages, which is what Egypt and the Gulf write in app interfaces and what keeps the odometer's per-digit strips intact. Counted strings carry all six Arabic plural forms, not an English one/other pair.
+
+Every string lives in `src/i18n/strings/`, and the Arabic half of each namespace is typed off the English half, so a missing key or a misnamed placeholder fails `tsc` rather than shipping.
+
+### Export
+
+JSON for a full backup, PDF for something you can read. The PDF is the whole garage as a printed spec sheet: a cover, then per car a details block, service history totalled, reminders with their live state, issues, notes, the mileage log, and spend grouped by service. It follows the interface language, including direction. Receipt photos are not included: they are local file paths, and iOS renders print HTML in a WKWebView that will not load them.
 
 ### Studio car imagery (optional)
 
@@ -103,7 +115,8 @@ src/
       service/[serviceId]   service detail (spec-sheet layout)
       issue/[issueId]       issue detail + resolve flow
       members.tsx           who this car is shared with
-  theme/                    tokens (single source of all color/type/space/motion), haptics, reduce-motion policy
+  theme/                    tokens (single source of all color/type/space/motion/direction), haptics, reduce-motion policy
+  i18n/                     the dictionary (one namespace per file, English and Arabic), t(), CLDR plurals
   db/                       SQLite: WAL, user_version migrations, DAOs, sync outbox
   stores/                   Zustand: hydrate once behind the splash, write-through mutations
   sync/                     the engine (push, pull, reconcile), wire mapping, sharing calls
@@ -124,6 +137,8 @@ Design system: [DESIGN.md](DESIGN.md) documents every token, the motion policy (
 
 ## Stack
 
-Expo SDK 54 · TypeScript strict · expo-router v6 · Reanimated 4 (UI-thread worklets) · @shopify/react-native-skia · @shopify/flash-list v2 · @gorhom/bottom-sheet v5 · Zustand · expo-sqlite · date-fns · @supabase/supabase-js (optional). Runs in Expo Go: no custom native code.
+Expo SDK 54 · TypeScript strict · expo-router v6 · Reanimated 4 (UI-thread worklets) · @shopify/react-native-skia · @shopify/flash-list v2 · @gorhom/bottom-sheet v5 · Zustand · expo-sqlite · expo-print · date-fns · @supabase/supabase-js (optional). Runs in Expo Go: no custom native code.
+
+The RTL layout depends on the new architecture: the `direction` style is parsed in the shared Fabric renderer, so it behaves the same on both platforms. On the old architecture it was iOS only.
 
 SDK 54 is pinned deliberately. Expo Go supports exactly one SDK at a time, so do not bump it without confirming the Expo Go install moved too.
