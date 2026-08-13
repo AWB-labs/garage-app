@@ -55,8 +55,8 @@ export const settings = defineStrings({
     'settings.export.pdfFailed': 'Could not make the PDF',
     'settings.export.pdfFailedBody': 'Something went wrong building the document. Try again.',
 
-    'settings.version.account': 'Garage 1.0.0 · works offline, syncs when it can',
-    'settings.version.local': 'Garage 1.0.0 · local-first, no accounts, no cloud',
+    'settings.version.account': 'Garage 1.1.0 · works offline, syncs when it can',
+    'settings.version.local': 'Garage 1.1.0 · local-first, no accounts, no cloud',
 
     'settings.account.overline': 'Account',
     'settings.account.title': 'Sync',
@@ -142,8 +142,8 @@ export const settings = defineStrings({
     'settings.export.pdfFailed': 'تعذر إنشاء ملف PDF',
     'settings.export.pdfFailedBody': 'حدث خطأ أثناء بناء المستند. حاول مرة أخرى.',
 
-    'settings.version.account': 'Garage 1.0.0 · يعمل دون إنترنت، ويزامن حين يستطيع',
-    'settings.version.local': 'Garage 1.0.0 · محلي أولًا، بلا حسابات، بلا سحابة',
+    'settings.version.account': 'Garage 1.1.0 · يعمل دون إنترنت، ويزامن حين يستطيع',
+    'settings.version.local': 'Garage 1.1.0 · محلي أولًا، بلا حسابات، بلا سحابة',
 
     'settings.account.overline': 'الحساب',
     'settings.account.title': 'المزامنة',
