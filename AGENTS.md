@@ -21,7 +21,7 @@ If you touched `supabase/migrations/` or `src/sync/`, also run the backend suite
 SUPABASE_URL=... SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... npm run verify:backend
 ```
 
-48 checks, all must pass. It caught two bugs that `tsc` and a bundle export both waved through, and the regression guards for those are still in it. Never put the service role key in `.env`: the `EXPO_PUBLIC_` prefix is what inlines a value into the bundle, and that key bypasses every policy in the repo.
+65 checks, all must pass. It caught two bugs that `tsc` and a bundle export both waved through, and the regression guards for those are still in it. Count the `check()` call sites when you change it rather than incrementing the number from memory: it had drifted to 48 before anybody noticed. Never put the service role key in `.env`: the `EXPO_PUBLIC_` prefix is what inlines a value into the bundle, and that key bypasses every policy in the repo.
 
 A bundle export proves the graph resolves. It does **not** exercise native modules, gestures, or animation, so anything you change in those areas is unverified until it runs on a device. Say so plainly rather than claiming it works.
 
@@ -43,10 +43,10 @@ Supabase sits *behind* that, never in front of it. Screens never await the netwo
 ```
 src/theme/       tokens, motion policy, haptics, layout direction. NOTHING outside this folder hardcodes a color, size, radius, spring, duration, or edge.
 src/i18n/        the dictionary and t(). NOTHING outside this folder holds a user-facing string.
-src/db/          schema (WAL, user_version migrations), DAOs, outbox
-src/stores/      garage (all entities + mutations), settings, auth, sheets (open a sheet by kind)
+src/db/          schema (WAL, user_version migrations), DAOs, outbox, the mirrored member and profile tables
+src/stores/      garage (all entities + mutations + who is on each car), settings, auth, sheets (open a sheet by kind)
 src/sync/        engine (push/pull/reconcile), mapping (camelCase <-> snake_case), sharing, nudge
-src/lib/         derived logic: reminder urgency, health score, timeline merge, stats, formatting, labels, PDF, car imagery, supabase client
+src/lib/         derived logic: reminder urgency, health score, timeline merge, stats, formatting, labels, attribution, PDF, car imagery, supabase client
 src/components/ui/         primitives, incl. the bespoke Icon set (no icon libraries, ever)
 src/components/signature/  the hero moments
 src/components/sheets/     gesture sheets + SheetHost
@@ -87,6 +87,21 @@ One cycle, in `src/sync/engine.ts`: claim invitations, pull membership, reconcil
 - **Applying a pulled row goes through the same DAO functions a user edit does**, so it is wrapped in `withRemoteApply` to suppress queueing. Without that, every pull immediately re-queues everything it just received.
 - **The pull cursor re-reads a minute of history.** `updated_at` is stamped at statement time and rows become visible at commit time, so a strict cursor can step over a slow transaction forever. Applying is idempotent, so the overlap is free.
 - **`synced_vehicles` is how a revoked share is told apart from an offline creation.** A car in that table that the membership pull no longer returns has been taken away and leaves the phone. A car that was never in it has simply not been pushed yet.
+- **The membership pull reads everybody, not just you.** One query answers "what may I read", "may I write to it", and "who else is on it", because RLS already scopes `vehicle_members` to your own cars. Your own rows are filtered out of it by id as well as by policy, so a loosened policy could never widen what this phone believes it owns. **The result is written to SQLite after the vehicle pull, not with the rest of the membership work**: on a first sync it names cars that do not exist locally yet, and the local mirror has a foreign key to them.
+
+## Sharing and attribution
+
+Sharing itself is `src/sync/sharing.ts` plus `car/[id]/members.tsx`: invite by email, editor or viewer, remove, leave. That part is online only and always was.
+
+What every log entry now carries is **who added it**. `service_records`, `issues`, `notes` and `mileage_logs` each have a `created_by`, and the rules around it are worth knowing before you touch any of them:
+
+- **The server owns the column, the client only reads it.** A trigger stamps `auth.uid()` on insert and restores the old value on update, so nothing the client sends can set or move it. `*ToRemote` in `src/sync/mapping.ts` deliberately does not include it. The local write stamps the same id at creation time so a row reads correctly before its first sync, but that value is a mirror, not the source.
+- **It is immutable on purpose.** An editor correcting somebody else's record does not become its author, and a whole-row upsert (which is what every push is) cannot quietly reassign one.
+- **Names come from a local mirror, never a query.** `vehicle_members` and `profiles` are mirrored into SQLite by the sync engine and hydrated into the garage store, so a shared car reads the same offline as online and no component ever resolves a user id itself. Profiles are **never deleted** from that mirror: a person can log a service and later be removed from the car, and that service still has to render as a name.
+- **`useAttribution(vehicleId)` is the only way to read it.** It is resolved once per screen and passed down to rows, not called per row: rows live in recycled FlashList cells and a stable object is what keeps `React.memo` working. It returns `by()` for a caption ("Added by Sara") and `name()` for a labelled row that already says "Logged by".
+- **Nothing is attributed on a car only one person can see.** `shared` gates the whole feature, so a garage of one, and every build with no backend, looks exactly as it did before.
+
+Both detail screens and every list show it. The chooser marks the cars themselves: somebody else's car reads from `vehicle.role`, not from the member list, because the role arrives with the car on the first sync while the mirror lands a cycle later.
 
 ## Traps (each one already bit us)
 
@@ -144,6 +159,14 @@ One cycle, in `src/sync/engine.ts`: claim invitations, pull membership, reconcil
 
 **`INSERT ... RETURNING` makes Postgres check the SELECT policy too.** Adding `.select()` to a `supabase-js` insert changes what RLS has to allow, which is how car creation broke once already. If you add `.select()` to a write, check the read policy covers the new row at that instant, not a moment later once triggers have run.
 
+**`created_by` is not a foreign key, and must not become one.** Both `ON DELETE` actions are traps. Cascade deletes a car's history when a member deletes their account. Set null issues an UPDATE on the log table as part of the referential action, that UPDATE fires the stamping trigger, and the trigger restores the value the action just cleared, so the row ends up violating the constraint from inside a cascade: the account deletion failure above, rebuilt from parts. The column cannot hold garbage anyway, because the trigger is the only thing that ever writes it and what it writes is `auth.uid()`.
+
+**A pulled `created_by` is coalesced, not taken.** `upsertServiceFromRemote` and friends write `COALESCE(excluded.createdBy, <table>.createdBy)`, the same care `photoUri` gets. The server is authoritative when it has an answer, but a null from a row that predates attribution would otherwise blank an answer the phone already knows is right.
+
+**The local `vehicle_members` mirror has a foreign key to `vehicles`.** So it is replaced *after* the vehicle pull, and rows naming a car this phone does not have are dropped rather than inserted. Write it before the cars land and the insert is rejected. They arrive on the next cycle.
+
+**Do not join the name onto the membership row.** `profiles` is its own local table and its own store list because the two have different lifetimes: membership is replaced wholesale on every sync, names are only ever added. A join would make a log entry from somebody who has since left the car render as "Someone else".
+
 **Sharing is the one online-only surface.** Membership is a claim about somebody else's account, so queueing "add this stranger" for later would show access that may never be granted. `src/sync/sharing.ts` talks to Postgres directly and says so when it cannot reach it. Do not route it through the outbox.
 
 **A build does not get your `.env`.** `EXPO_PUBLIC_*` values are inlined when the bundle is built, `.env` is gitignored, and EAS Build uploads the project the way git sees it, so the file never arrives. The result is not a crash, which is what makes it expensive: `isSupabaseConfigured` goes false, `authStatus` resolves to `'disabled'`, the route gate treats that as signed in, and a store build installs as the local-only app with no sign in screen at all. It shipped once. The credentials now live as EAS environment variables (`eas env:list production`), each profile in `eas.json` names its environment, and `app.config.js` throws on an EAS build that is missing either one. `GARAGE_ALLOW_NO_BACKEND=1` is the deliberate opt out. Keep `app.config.js` a guard only: everything static stays in `app.json`.
@@ -167,6 +190,8 @@ Arabic copy: the glossary is `src/i18n/strings/domain.ts` and it is authoritativ
 - **The sync engine has never run.** The schema and every query it makes are tested against the live database (see SUPABASE.md), but no cycle has executed end to end: not the outbox, not the cursor bookkeeping, not the reconcile pass, not the first sign in adoption. That needs a phone.
 - **The route gate uses `Stack.Protected`.** It is the first-class API in expo-router 6 and reads correctly, but navigation is exactly what a bundle export does not exercise. The failure mode if it is wrong is loud (a blank screen or an immediate error), not subtle.
 - **Local migration 2 adds a column with `ALTER TABLE`.** `vehicles.role` lands on existing installs through the `user_version` gate. Verified by reading, not by upgrading a real database that already had rows.
+- **Local migration 3 does the same, four times over**, plus two new tables. `createdBy` on each log table and the `vehicle_members` / `profiles` mirror land through the same gate, with the same caveat: read, not run against a database that already had rows.
+- **Attribution has never made a round trip.** The migration is not on the live project yet, so the stamping trigger, the immutability guard, and the engine's unfiltered member query with its profile embed are all verified by `tsc`, a bundle export, and reading. `verify:backend` has checks for every one of them and has not been run against a database that has the migration. That is the first thing to do with a connection.
 - **Sign out clears the garage from the phone** after a best effort push. If that push fails while offline, unsynced changes are gone. The confirmation says so and shows the count, but the tradeoff is deliberate: leaving the cars behind means the next person to open the app sees somebody else's garage.
 
 - **Nothing in Arabic has been seen rendered.** The whole i18n and RTL pass is verified by `tsc`, a bundle export and a reading of the Fabric source, and by nothing else. The mirrored layout, the Arabic faces, the line heights, and the switch-language-while-looking-at-a-screen path all want a phone.

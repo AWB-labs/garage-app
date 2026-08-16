@@ -167,6 +167,7 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 - Numerals: mileage always grouped ("48,250 km"), money in the chosen currency ("EGP 1,450").
 - Punctuation: no em or en dashes anywhere (UI copy, docs, code comments). Use commas, colons, periods, middots.
 - Sharing roles: exactly `Owner`, `Editor`, `Viewer`. The section is **Sharing**, never "permissions" or "collaborators". People are added to a car, not "invited to a workspace".
+- Attribution on a shared car is `Added by {name}` / `Added by you`, and `Logged by` / `Reported by` where a row carries its own label. Never "author", "created by", or an `@handle`. It appears only on cars more than one person can see. In Arabic it is `بواسطة`, a preposition and never a verb: Arabic conjugates for the subject's gender and the app does not know it, so `أضافها` would be wrong for half the people it names.
 - Sync never brags and never blames. State the fact: "Synced 4 minutes ago", "2 changes waiting to upload", "Cannot reach the server. Check your connection." Never "Syncing your data to the cloud!" and never a spinner with no words.
 
 ### Arabic

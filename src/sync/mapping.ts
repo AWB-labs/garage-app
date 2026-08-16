@@ -26,6 +26,16 @@ interface Tracked {
   deleted_at: string | null;
 }
 
+/**
+ * Who added the row. Read, never written: a trigger stamps it from auth.uid()
+ * on insert and restores it on every update, so sending it would be at best
+ * ignored and at worst an attempt to forge somebody else's name onto a log.
+ * Null for anything written before attribution existed.
+ */
+interface Authored {
+  created_by: string | null;
+}
+
 export interface RemoteVehicle extends Tracked {
   id: string;
   owner_id: string;
@@ -39,7 +49,7 @@ export interface RemoteVehicle extends Tracked {
   created_at: string;
 }
 
-export interface RemoteService extends Tracked {
+export interface RemoteService extends Tracked, Authored {
   id: string;
   vehicle_id: string;
   type: ServiceType;
@@ -62,7 +72,7 @@ export interface RemoteReminder extends Tracked {
   last_done_date: string | null;
 }
 
-export interface RemoteIssue extends Tracked {
+export interface RemoteIssue extends Tracked, Authored {
   id: string;
   vehicle_id: string;
   title: string;
@@ -74,7 +84,7 @@ export interface RemoteIssue extends Tracked {
   resolved_at: string | null;
 }
 
-export interface RemoteNote extends Tracked {
+export interface RemoteNote extends Tracked, Authored {
   id: string;
   vehicle_id: string;
   body: string;
@@ -82,17 +92,31 @@ export interface RemoteNote extends Tracked {
   created_at: string;
 }
 
-export interface RemoteMileageLog extends Tracked {
+export interface RemoteMileageLog extends Tracked, Authored {
   id: string;
   vehicle_id: string;
   mileage: number;
   date: string;
 }
 
+/**
+ * A membership row with the member's profile embedded.
+ *
+ * The embed is named after the foreign key rather than the table because
+ * vehicle_members points at profiles twice, through user_id and invited_by,
+ * and PostgREST refuses an ambiguous `profiles(...)`. Same constraint name as
+ * the members screen uses; see src/sync/sharing.ts.
+ *
+ * `profiles` is null when the row names somebody whose profile this account
+ * cannot read. That should not happen, since the profile policy covers
+ * everybody you share a car with, but a member with no name renders as their
+ * id and a member who breaks the pull renders as nothing at all.
+ */
 export interface RemoteMembership {
   vehicle_id: string;
   user_id: string;
   role: VehicleRole;
+  profiles: { email: string; display_name: string | null } | null;
 }
 
 export interface RemoteSettings {
@@ -135,6 +159,7 @@ export function serviceToLocal(r: RemoteService): Omit<ServiceRecord, 'photoUris
     cost: r.cost,
     shop: r.shop,
     notes: r.notes,
+    createdBy: r.created_by,
   };
 }
 
@@ -162,6 +187,7 @@ export function issueToLocal(r: RemoteIssue): Omit<Issue, 'photoUris'> {
     createdAt: toIsoRequired(r.created_at, EPOCH),
     resolvedByServiceId: r.resolved_by_service_id,
     resolvedAt: toIso(r.resolved_at),
+    createdBy: r.created_by,
   };
 }
 
@@ -173,6 +199,7 @@ export function noteToLocal(r: RemoteNote): Note {
     pinned: r.pinned,
     createdAt: toIsoRequired(r.created_at, EPOCH),
     updatedAt: toIsoRequired(r.updated_at, EPOCH),
+    createdBy: r.created_by,
   };
 }
 
@@ -182,6 +209,7 @@ export function mileageLogToLocal(r: RemoteMileageLog): MileageLog {
     vehicleId: r.vehicle_id,
     mileage: r.mileage,
     date: toIsoRequired(r.date, EPOCH),
+    createdBy: r.created_by,
   };
 }
 

@@ -29,6 +29,8 @@ export const issues = defineStrings({
     'issues.field.severity': 'Severity',
     'issues.field.status': 'Status',
     'issues.field.photos': 'Photos',
+    /** Only present on a shared car, where the answer is not always the reader. */
+    'issues.field.reportedBy': 'Reported by',
     'issues.field.fixed': 'Fixed',
     'issues.field.fixedBy': 'Fixed by',
     'issues.markedByHand': 'Marked by hand',
@@ -77,6 +79,9 @@ export const issues = defineStrings({
     'issues.field.severity': 'الخطورة',
     'issues.field.status': 'الحالة',
     'issues.field.photos': 'الصور',
+    // بواسطة rather than a verb: the value can be a name or "أنت", and Arabic
+    // would make the verb agree with a gender the app does not know.
+    'issues.field.reportedBy': 'بواسطة',
     'issues.field.fixed': 'تاريخ الإصلاح',
     'issues.field.fixedBy': 'تم الإصلاح بواسطة',
     'issues.markedByHand': 'تم التحديد يدويًا',

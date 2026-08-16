@@ -47,6 +47,8 @@ export const service = defineStrings({
     'service.detail.mileage': 'Mileage',
     'service.detail.shop': 'Shop',
     'service.detail.cost': 'Cost',
+    /** Only present on a shared car, where the answer is not always the reader. */
+    'service.detail.loggedBy': 'Logged by',
     'service.detail.notes': 'Notes',
     'service.detail.receipts': 'Receipts',
     'service.detail.receiptA11y': 'Receipt photo {index} of {total}',
@@ -102,6 +104,10 @@ export const service = defineStrings({
     'service.detail.mileage': 'العداد',
     'service.detail.shop': 'الورشة',
     'service.detail.cost': 'التكلفة',
+    // بواسطة, not سجّلها: the value in this row can be a name or "أنت", and a
+    // verb would have to agree with a gender the app does not know. Same
+    // reasoning as the attribution captions in sharing.ts.
+    'service.detail.loggedBy': 'بواسطة',
     'service.detail.notes': 'الملاحظات',
     'service.detail.receipts': 'الإيصالات',
     'service.detail.receiptA11y': 'صورة إيصال {index} من {total}',

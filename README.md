@@ -64,6 +64,8 @@ Local-first survives the change. SQLite stays the source of truth and every scre
 
 Sharing a car gives the other person their own view of it. The **owner** can share the car and delete it, an **editor** can log services, issues and mileage, and a **viewer** reads. Invite somebody who has no account yet and the invitation waits for them to make one.
 
+A shared car turns up in their garage marked as shared, and from then on every service, issue, note and mileage reading logged on it says who added it. Attribution is stamped by the server from the account that wrote the row and cannot be edited afterwards, so correcting somebody else's record does not make it yours. It appears only on cars more than one person can see: a garage of one looks exactly as it always did.
+
 Useful checks:
 
 ```bash
@@ -117,10 +119,10 @@ src/
       members.tsx           who this car is shared with
   theme/                    tokens (single source of all color/type/space/motion/direction), haptics, reduce-motion policy
   i18n/                     the dictionary (one namespace per file, English and Arabic), t(), CLDR plurals
-  db/                       SQLite: WAL, user_version migrations, DAOs, sync outbox
+  db/                       SQLite: WAL, user_version migrations, DAOs, sync outbox, mirrored members
   stores/                   Zustand: hydrate once behind the splash, write-through mutations
   sync/                     the engine (push, pull, reconcile), wire mapping, sharing calls
-  lib/                      derived logic: reminder urgency, health score, timeline merge, stats, formatting
+  lib/                      derived logic: reminder urgency, health score, timeline merge, stats, formatting, attribution
 supabase/
   migrations/               Postgres schema, row level security, sharing functions
   components/

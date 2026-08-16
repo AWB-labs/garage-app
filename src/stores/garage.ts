@@ -7,11 +7,24 @@ import type {
   IssueSeverity,
   MileageLog,
   Note,
+  Profile,
   ReminderRule,
   ServiceRecord,
   ServiceType,
   Vehicle,
+  VehicleMember,
 } from '@/lib/types';
+import { useAuthStore } from './auth';
+
+/**
+ * Who is writing, for the attribution stamp on a new log entry.
+ *
+ * Null in a build with no backend and before the first sign in, which is the
+ * honest answer: there is nobody to name. The server stamps the same value
+ * again from the token when the row is pushed, so this is not what makes
+ * attribution true, only what makes it visible before the first sync.
+ */
+const currentAuthor = (): string | null => useAuthStore.getState().userId;
 
 export interface VehicleInput {
   make: string;
@@ -65,6 +78,18 @@ interface GarageState {
   issues: Issue[];
   notes: Note[];
   mileageLogs: MileageLog[];
+  /**
+   * Everybody who can see one of these cars, mirrored from the server by the
+   * sync engine. Empty in a build with no backend and on a car nobody has been
+   * added to, which is what every "is this shared" test reads.
+   */
+  members: VehicleMember[];
+  /**
+   * Names for the ids in `members` and on every log entry. A separate list
+   * because it outlives membership: somebody who logged a service and later
+   * left the car still has to render as a name.
+   */
+  people: Profile[];
 
   hydrate: () => Promise<void>;
   /** Re-reads SQLite after sync changed it. Never seeds, never re-picks a car. */
@@ -151,6 +176,7 @@ export const useGarageStore = create<GarageState>((set, get) => {
         issues: s.issues.filter((r) => r.vehicleId !== id),
         notes: s.notes.filter((r) => r.vehicleId !== id),
         mileageLogs: s.mileageLogs.filter((r) => r.vehicleId !== id),
+        members: s.members.filter((r) => r.vehicleId !== id),
       };
     });
   };
@@ -193,13 +219,55 @@ export const useGarageStore = create<GarageState>((set, get) => {
     issues: [],
     notes: [],
     mileageLogs: [],
+    members: [],
+    people: [],
 
     hydrate: async () => {
       // Nothing is ever seeded: a garage starts empty and the first car is the
       // one the person adds. Phones that ran the old build still hold the demo
       // BMW, so it is dropped here, once, before anything reads the tables.
       await dropDemoVehicle();
-      const [vehicles, services, reminders, issues, notes, mileageLogs, storedActive] =
+      const [
+        vehicles,
+        services,
+        reminders,
+        issues,
+        notes,
+        mileageLogs,
+        members,
+        people,
+        storedActive,
+      ] = await Promise.all([
+        dao.listVehicles(),
+        dao.listServices(),
+        dao.listReminders(),
+        dao.listIssues(),
+        dao.listNotes(),
+        dao.listMileageLogs(),
+        dao.listVehicleMembers(),
+        dao.listProfiles(),
+        dao.getMeta('activeVehicleId'),
+      ]);
+      const activeVehicleId =
+        storedActive && vehicles.some((v) => v.id === storedActive)
+          ? storedActive
+          : (vehicles[0]?.id ?? null);
+      set({
+        hydrated: true,
+        vehicles,
+        services,
+        reminders,
+        issues,
+        notes,
+        mileageLogs,
+        members,
+        people,
+        activeVehicleId,
+      });
+    },
+
+    reloadFromDb: async () => {
+      const [vehicles, services, reminders, issues, notes, mileageLogs, members, people] =
         await Promise.all([
           dao.listVehicles(),
           dao.listServices(),
@@ -207,24 +275,9 @@ export const useGarageStore = create<GarageState>((set, get) => {
           dao.listIssues(),
           dao.listNotes(),
           dao.listMileageLogs(),
-          dao.getMeta('activeVehicleId'),
+          dao.listVehicleMembers(),
+          dao.listProfiles(),
         ]);
-      const activeVehicleId =
-        storedActive && vehicles.some((v) => v.id === storedActive)
-          ? storedActive
-          : (vehicles[0]?.id ?? null);
-      set({ hydrated: true, vehicles, services, reminders, issues, notes, mileageLogs, activeVehicleId });
-    },
-
-    reloadFromDb: async () => {
-      const [vehicles, services, reminders, issues, notes, mileageLogs] = await Promise.all([
-        dao.listVehicles(),
-        dao.listServices(),
-        dao.listReminders(),
-        dao.listIssues(),
-        dao.listNotes(),
-        dao.listMileageLogs(),
-      ]);
       set((s) => {
         // Sync can take the active car away, either because it was deleted on
         // another device or because this account was removed from it.
@@ -233,7 +286,17 @@ export const useGarageStore = create<GarageState>((set, get) => {
             ? s.activeVehicleId
             : (vehicles[0]?.id ?? null);
         if (active !== s.activeVehicleId) void dao.setMeta('activeVehicleId', active);
-        return { vehicles, services, reminders, issues, notes, mileageLogs, activeVehicleId: active };
+        return {
+          vehicles,
+          services,
+          reminders,
+          issues,
+          notes,
+          mileageLogs,
+          members,
+          people,
+          activeVehicleId: active,
+        };
       });
     },
 
@@ -289,7 +352,7 @@ export const useGarageStore = create<GarageState>((set, get) => {
 
     logService: async (input) => {
       const { resolvesIssueId, ...fields } = input;
-      const service: ServiceRecord = { ...fields, id: newId() };
+      const service: ServiceRecord = { ...fields, id: newId(), createdBy: currentAuthor() };
       await dao.insertService(service);
       set((s) => ({ services: [service, ...s.services] }));
 
@@ -356,6 +419,7 @@ export const useGarageStore = create<GarageState>((set, get) => {
         createdAt: new Date().toISOString(),
         resolvedByServiceId: null,
         resolvedAt: null,
+        createdBy: currentAuthor(),
       };
       await dao.insertIssue(issue);
       set((s) => ({ issues: [issue, ...s.issues] }));
@@ -387,7 +451,15 @@ export const useGarageStore = create<GarageState>((set, get) => {
 
     addNote: async (vehicleId, body) => {
       const now = new Date().toISOString();
-      const note: Note = { id: newId(), vehicleId, body, pinned: false, createdAt: now, updatedAt: now };
+      const note: Note = {
+        id: newId(),
+        vehicleId,
+        body,
+        pinned: false,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: currentAuthor(),
+      };
       await dao.insertNote(note);
       set((s) => ({ notes: [note, ...s.notes] }));
       return note;
@@ -415,7 +487,13 @@ export const useGarageStore = create<GarageState>((set, get) => {
     },
 
     logMileage: async (vehicleId, mileage, date) => {
-      const log: MileageLog = { id: newId(), vehicleId, mileage, date: date ?? new Date().toISOString() };
+      const log: MileageLog = {
+        id: newId(),
+        vehicleId,
+        mileage,
+        date: date ?? new Date().toISOString(),
+        createdBy: currentAuthor(),
+      };
       await dao.insertMileageLog(log);
       set((s) => ({ mileageLogs: [log, ...s.mileageLogs] }));
       const vehicle = get().vehicles.find((v) => v.id === vehicleId);

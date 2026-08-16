@@ -5,7 +5,13 @@ import { create } from 'zustand';
 import * as dao from '@/db/dao';
 import { t } from '@/i18n';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
-import type { DistanceUnit, ThemePreference, VehicleRole } from '@/lib/types';
+import type {
+  DistanceUnit,
+  Profile,
+  ThemePreference,
+  VehicleMember,
+  VehicleRole,
+} from '@/lib/types';
 import { DEFAULT_SETTINGS } from '@/lib/types';
 import { dropDemoVehicle, useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
@@ -161,12 +167,14 @@ async function cycle(userId: string): Promise<void> {
 
   await claimInvites();
 
-  const roles = await pullMemberships(userId);
+  const memberships = await pullMemberships();
+  const roles = rolesFor(memberships, userId);
   let changed = await reconcileVehicles(roles);
 
   await pushOutbox(userId, roles);
 
   if (await pullAll(roles)) changed = true;
+  if (await persistMembers(memberships)) changed = true;
   if (await pullSettings(userId)) changed = true;
 
   if (changed) await useGarageStore.getState().reloadFromDb();
@@ -187,19 +195,67 @@ async function claimInvites(): Promise<void> {
 
 // Membership ---------------------------------------------------------------------
 
+/** The embed names the foreign key, not the table. See RemoteMembership. */
+const MEMBER_SELECT =
+  'vehicle_id, user_id, role, profiles!vehicle_members_user_id_fkey(email, display_name)';
+
 /**
- * Doubles as the visibility list: a car this account can see is exactly a car
- * it has a membership row for, so one query answers both "what may I read" and
- * "may I write to it".
+ * Every membership row this account can see, which is every member of every
+ * car it can see. The row filter is left to RLS rather than written here:
+ * vehicle_members_select already scopes the table to my cars, and taking all
+ * of them in the one query is what makes a shared car legible offline.
  */
-async function pullMemberships(userId: string): Promise<Map<string, VehicleRole>> {
+async function pullMemberships(): Promise<map.RemoteMembership[]> {
   const { data, error } = await client()
     .from('vehicle_members')
-    .select('vehicle_id, user_id, role')
-    .eq('user_id', userId)
+    .select(MEMBER_SELECT)
     .returns<map.RemoteMembership[]>();
   if (error) throw classify(error);
-  return new Map((data ?? []).map((m) => [m.vehicle_id, m.role]));
+  return data ?? [];
+}
+
+/**
+ * My own rows out of that list, which doubles as the visibility list: a car
+ * this account can see is exactly a car it has a membership row for, so one
+ * query answers "what may I read", "may I write to it", and "who else is on
+ * it". Filtered by id here as well as by policy, so a loosened policy could
+ * never widen what this phone believes it owns.
+ */
+function rolesFor(rows: map.RemoteMembership[], userId: string): Map<string, VehicleRole> {
+  const roles = new Map<string, VehicleRole>();
+  for (const row of rows) {
+    if (row.user_id === userId) roles.set(row.vehicle_id, row.role);
+  }
+  return roles;
+}
+
+/**
+ * Mirrors the people into SQLite, after the vehicle pull rather than with the
+ * rest of the membership work: a first sync reads membership before the cars
+ * it names exist locally, and the mirror has a foreign key to them.
+ */
+async function persistMembers(rows: map.RemoteMembership[]): Promise<boolean> {
+  const profiles = new Map<string, Profile>();
+  const members: VehicleMember[] = [];
+
+  for (const row of rows) {
+    members.push({ vehicleId: row.vehicle_id, userId: row.user_id, role: row.role });
+    const profile = row.profiles;
+    // One row per car per person, so the same profile arrives several times.
+    if (profile && !profiles.has(row.user_id)) {
+      profiles.set(row.user_id, {
+        id: row.user_id,
+        email: profile.email,
+        displayName: profile.display_name,
+      });
+    }
+  }
+
+  // Names first: a membership row that lands without one renders as a blank
+  // until the next cycle, and the two writes are not in one transaction.
+  const named = await dao.upsertProfiles([...profiles.values()]);
+  const mirrored = await dao.replaceVehicleMembers(members);
+  return named || mirrored;
 }
 
 /**
@@ -596,9 +652,11 @@ export async function signOutAndClearLocal(): Promise<void> {
  * Deletes the account itself, not just this phone's copy of it. The RPC
  * cascades server side: every car this account owns, and everything logged
  * against it, goes with it; every car it only had access to just no longer
- * lists it as a member, untouched otherwise, because nothing in the schema
- * ties a service record, issue, note, or mileage log to who entered it, only
- * to the car. See "Deleting your own account" in SUPABASE.md.
+ * lists it as a member, and what this account logged there stays, because
+ * created_by is deliberately not a foreign key and so nothing hanging off a
+ * log entry is reachable by the cascade. Other members keep the name: their
+ * phones cached it, and the local profile mirror is never pruned. See
+ * "Deleting your own account" in SUPABASE.md.
  *
  * Callers are expected to have already tombstoned and pushed whatever this
  * account owns (the Delete account flow in src/app/settings.tsx), so other

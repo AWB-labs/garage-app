@@ -45,6 +45,44 @@ export const VEHICLE_ROLES: VehicleRole[] = ['owner', 'editor', 'viewer'];
 /** Editors and owners can log work. Viewers read. */
 export const canEditVehicle = (role: VehicleRole): boolean => role !== 'viewer';
 
+/**
+ * Somebody who can see one of this phone's cars, mirrored from the server so
+ * a shared car reads the same offline as online.
+ */
+export interface VehicleMember {
+  vehicleId: string;
+  userId: string;
+  role: VehicleRole;
+}
+
+/**
+ * A name for an account id.
+ *
+ * Kept apart from the membership row rather than joined onto it, because the
+ * two have different lifetimes: a person can log a service and later be
+ * removed from the car, and that service still has to render as a name. The
+ * membership goes, the profile stays.
+ */
+export interface Profile {
+  id: string;
+  email: string;
+  displayName: string | null;
+}
+
+/**
+ * Who added a log entry, as an account id.
+ *
+ * Null on every row written by a garage with no backend, on everything logged
+ * before the account existed, and on anything that predates attribution. The
+ * server stamps this on insert and freezes it, so an editor correcting
+ * somebody else's record never becomes its author. The value here is the same
+ * one the server will stamp, written locally so a row reads correctly the
+ * instant it is saved rather than one sync later.
+ */
+export interface Authored {
+  createdBy: string | null;
+}
+
 export interface Vehicle {
   id: string;
   make: string;
@@ -61,7 +99,7 @@ export interface Vehicle {
   role: VehicleRole;
 }
 
-export interface ServiceRecord {
+export interface ServiceRecord extends Authored {
   id: string;
   vehicleId: string;
   type: ServiceType;
@@ -94,7 +132,7 @@ export type IssueStatus = 'open' | 'monitoring' | 'fixed';
 export const ISSUE_SEVERITIES: IssueSeverity[] = ['low', 'medium', 'critical'];
 export const ISSUE_STATUSES: IssueStatus[] = ['open', 'monitoring', 'fixed'];
 
-export interface Issue {
+export interface Issue extends Authored {
   id: string;
   vehicleId: string;
   title: string;
@@ -107,7 +145,7 @@ export interface Issue {
   resolvedAt: string | null;
 }
 
-export interface Note {
+export interface Note extends Authored {
   id: string;
   vehicleId: string;
   body: string;
@@ -116,7 +154,7 @@ export interface Note {
   updatedAt: string;
 }
 
-export interface MileageLog {
+export interface MileageLog extends Authored {
   id: string;
   vehicleId: string;
   /** Kilometers. */

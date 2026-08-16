@@ -238,6 +238,102 @@ try {
     .eq('id', carId);
   check('an editor can update a car without sending owner_id', !editorUpdate.error, editorUpdate.error?.message);
 
+  console.log('\n== Attribution ==');
+  // Who added a log entry. The client never sends created_by; a trigger stamps
+  // it from auth.uid() on insert and restores it on update, so these checks are
+  // as much about what cannot be written as about what is.
+  const aliceLogged = await A.from('service_records').select('created_by').eq('id', svcId);
+  check(
+    'a service is stamped with the account that logged it',
+    aliceLogged.data?.[0]?.created_by === aliceId,
+    JSON.stringify(aliceLogged.data)
+  );
+  const bobLogged = await A.from('service_records').select('created_by').eq('id', svc2Id);
+  check(
+    "an editor's service names the editor, not the owner of the car",
+    bobLogged.data?.[0]?.created_by === bobId,
+    JSON.stringify(bobLogged.data)
+  );
+
+  // The owner rewrites the editor's row and claims it. The whole row goes up on
+  // every push, so without the trigger any edit would silently reassign it.
+  await A.from('service_records').upsert(
+    {
+      id: svc2Id,
+      vehicle_id: carId,
+      type: 'tires',
+      date: new Date().toISOString(),
+      mileage: 62500,
+      created_by: aliceId,
+      deleted_at: null,
+    },
+    { onConflict: 'id' }
+  );
+  const stillBob = await A.from('service_records').select('created_by').eq('id', svc2Id);
+  check(
+    'created_by survives an upsert that tries to reassign it',
+    stillBob.data?.[0]?.created_by === bobId,
+    JSON.stringify(stillBob.data)
+  );
+
+  const forgedId = id('forged');
+  await A.from('service_records').upsert(
+    {
+      id: forgedId,
+      vehicle_id: carId,
+      type: 'filters',
+      date: new Date().toISOString(),
+      mileage: 62700,
+      created_by: bobId,
+      deleted_at: null,
+    },
+    { onConflict: 'id' }
+  );
+  const forgedAuthor = await A.from('service_records').select('created_by').eq('id', forgedId);
+  check(
+    'created_by cannot be forged onto a new row either',
+    forgedAuthor.data?.[0]?.created_by === aliceId,
+    JSON.stringify(forgedAuthor.data)
+  );
+
+  const noteId = id('note');
+  const milesId = id('miles');
+  await B.from('notes').upsert(
+    {
+      id: noteId,
+      vehicle_id: carId,
+      body: 'Wipers streak on the passenger side.',
+      pinned: false,
+      created_at: new Date().toISOString(),
+      deleted_at: null,
+    },
+    { onConflict: 'id' }
+  );
+  await B.from('mileage_logs').upsert(
+    { id: milesId, vehicle_id: carId, mileage: 62800, date: new Date().toISOString(), deleted_at: null },
+    { onConflict: 'id' }
+  );
+  const stampedNote = await A.from('notes').select('created_by').eq('id', noteId);
+  const stampedMiles = await A.from('mileage_logs').select('created_by').eq('id', milesId);
+  check(
+    'notes and mileage logs are stamped the same way',
+    stampedNote.data?.[0]?.created_by === bobId && stampedMiles.data?.[0]?.created_by === bobId,
+    JSON.stringify([stampedNote.data, stampedMiles.data])
+  );
+
+  // The exact query src/sync/engine.ts now makes: every membership row this
+  // account can see, unfiltered by user, with the name embedded. It is what
+  // turns a created_by into something a person can read.
+  const engineMembers = await B.from('vehicle_members').select(
+    'vehicle_id, user_id, role, profiles!vehicle_members_user_id_fkey(email, display_name)'
+  );
+  const onThisCar = (engineMembers.data ?? []).filter((m) => m.vehicle_id === carId);
+  check(
+    "the sync engine's member query returns everybody on a shared car, named",
+    !engineMembers.error && onThisCar.length === 2 && onThisCar.every((m) => m.profiles?.email),
+    engineMembers.error?.message ?? JSON.stringify(engineMembers.data)
+  );
+
   console.log('\n== What an editor may not do ==');
   // PostgREST answers 204 when a PATCH matches zero rows, so every negative
   // below reads the state back as the owner rather than trusting the status.
@@ -329,6 +425,13 @@ try {
     },
     { onConflict: 'id' }
   );
+  const stampedIssue = await A.from('issues').select('created_by').eq('id', issueId);
+  check(
+    'an issue is stamped with whoever reported it',
+    stampedIssue.data?.[0]?.created_by === aliceId,
+    JSON.stringify(stampedIssue.data)
+  );
+
   await A.from('service_records').update({ deleted_at: new Date().toISOString() }).eq('id', svc2Id);
   const unlinked = await A.from('issues').select('resolved_by_service_id').eq('id', issueId);
   check(

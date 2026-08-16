@@ -58,6 +58,31 @@ export const sharing = defineStrings({
     'sharing.error.leave': 'Could not leave the car.',
     'sharing.error.cancelInvite': 'Could not cancel it.',
 
+    /**
+     * The attribution stamp under a log entry on a shared car. Never shown on
+     * a car only one person can see: "Added by you" against your own garage is
+     * noise, and it would be on every row of it.
+     */
+    'sharing.by': 'Added by {name}',
+    'sharing.by.you': 'Added by you',
+    /**
+     * The entry names an account whose profile this phone has never read:
+     * somebody removed from the car before this device ever synced. Rare, and
+     * still better than rendering a raw id.
+     */
+    'sharing.by.someone': 'Added by someone else',
+    /** The same answer bare, for a row that carries its own label. */
+    'sharing.name.you': 'You',
+    'sharing.name.someone': 'Someone else',
+    /**
+     * A list row is one accessibility element, so an attribution printed
+     * inside it is never announced on its own and has to join the row's own
+     * label. Composed through a template rather than glued together at the
+     * call site: these are two sentences in a language that may not run the
+     * way this file does.
+     */
+    'sharing.a11y.withAuthor': '{entry}. {author}',
+
     // Consumed by src/sync/sharing.ts, the one online-only surface in the app.
     'sharing.error.noBackend': 'Sharing needs the backend, which this build has no key for.',
     'sharing.error.offline': 'Cannot reach the server. Sharing needs a connection.',
@@ -106,6 +131,21 @@ export const sharing = defineStrings({
     'sharing.error.remove': 'تعذرت إزالته.',
     'sharing.error.leave': 'تعذرت مغادرة السيارة.',
     'sharing.error.cancelInvite': 'تعذر إلغاؤها.',
+
+    /**
+     * بواسطة, not أضافها. Arabic conjugates the verb for the subject's gender
+     * and the app does not know it: أضافها is "he added it" and أضافتها is
+     * "she added it", so any verb here is wrong for half the people it names.
+     * The prepositional phrase carries the same meaning and asks nothing about
+     * who they are. بواسطتك is the same preposition with the second person
+     * suffix, which is written the same for a man and a woman.
+     */
+    'sharing.by': 'بواسطة {name}',
+    'sharing.by.you': 'بواسطتك',
+    'sharing.by.someone': 'بواسطة شخص آخر',
+    'sharing.name.you': 'أنت',
+    'sharing.name.someone': 'شخص آخر',
+    'sharing.a11y.withAuthor': '{entry}. {author}',
 
     'sharing.error.noBackend': 'المشاركة تحتاج إلى الخادم، وهذه النسخة ليس بها مفتاح له.',
     'sharing.error.offline': 'تعذر الوصول إلى الخادم. المشاركة تحتاج إلى اتصال.',

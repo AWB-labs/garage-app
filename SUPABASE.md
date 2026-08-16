@@ -31,6 +31,7 @@ They must run in filename order. Each one depends on the one before it:
 | `20260721120300_owner_sees_own_vehicle.sql` | Fixes car creation failing under `INSERT ... RETURNING` |
 | `20260721120400_unlink_trigger_privileges.sql` | Fixes accounts that own a car being impossible to delete |
 | `20260801120000_delete_own_account.sql` | `delete_own_account()`, so a signed in user can delete their own account without a service role key |
+| `20260816120000_log_attribution.sql` | `created_by` on the four log tables, and the trigger that stamps it from `auth.uid()` and freezes it |
 
 The last two of the original five exist because the first three were wrong in
 ways only a live database could show. Both are written up under Traps below.
@@ -103,11 +104,11 @@ auth.users
         └── vehicles           owner_id, one row per car
               ├── vehicle_members    (vehicle_id, user_id) -> owner | editor | viewer
               ├── vehicle_invites    an email with no account yet
-              ├── service_records
+              ├── service_records    created_by: who logged it
               ├── reminder_rules
-              ├── issues
-              ├── notes
-              └── mileage_logs
+              ├── issues             created_by
+              ├── notes              created_by
+              └── mileage_logs       created_by
         └── user_settings      theme, units, currency, imagery key
 ```
 
@@ -121,6 +122,35 @@ insert, so there is no "owner or member" special case in any policy.
 | owner | everything, including sharing the car and deleting it |
 | editor | log services, issues, notes, mileage; edit the car's details |
 | viewer | read |
+
+### Who added what
+
+`service_records`, `issues`, `notes` and `mileage_logs` each carry a
+`created_by`. A `BEFORE INSERT OR UPDATE` trigger owns it outright: stamped
+from `auth.uid()` on insert, restored from the old row on update. The client
+never sends it and could not forge it if it did, which is the point, because
+attribution is a claim about another person who is not there to dispute it.
+It also means an editor fixing a typo in somebody else's record does not
+become its author.
+
+Two things about that column that look like oversights and are not:
+
+- **It is not a foreign key.** Both available `ON DELETE` actions are wrong.
+  Cascade would delete a car's history when a member deletes their account.
+  Set null performs an UPDATE on the log table as part of the referential
+  action, which fires the trigger above, which restores the value the action
+  just cleared, leaving a row that violates the constraint from inside a
+  cascade. That is the account deletion failure in Traps, rebuilt from
+  parts. `issues.resolved_by_service_id` is not a foreign key for a related
+  reason.
+- **`reminder_rules` has no such column.** A rule is a standing instruction
+  rather than a log. It has no date of its own and it is re-anchored by
+  whatever service satisfies it, so "who added this rule" is not a question
+  anything asks.
+
+Rows written before this migration keep `created_by` null and render without
+attribution. Attributing an existing history to whichever member syncs first
+would be a lie told confidently.
 
 ## Traps found by running it
 
@@ -175,9 +205,12 @@ logic needed in the function:
   once did for the admin API path.
 - **Shared with, not owned.** `vehicle_members.user_id references profiles(id)
   on delete cascade`, so only this account's own membership row goes. The car
-  and everything logged against it survive untouched, because no table in this
-  schema ties a service record, issue, note, or mileage log to the person who
-  entered it, only to the vehicle it belongs to.
+  and everything logged against it survive untouched. `created_by` on those
+  logs still names the departed account, and is deliberately not a foreign key,
+  so the cascade cannot reach it (see "Who added what" above). Devices that
+  have already synced keep rendering the name from their own profile mirror,
+  which is never pruned; a device seeing the car for the first time after the
+  deletion has no name to resolve and says "Added by someone else".
 
 The one thing this function does not do is tombstone owned cars before the
 delete. It could, in the same call, but an UPDATE that commits in the same
@@ -257,9 +290,12 @@ SUPABASE_SERVICE_ROLE_KEY=<service-role> \
 npm run verify:backend
 ```
 
-48 checks. It creates throwaway accounts, drives every policy and both roles
+65 checks. It creates throwaway accounts, drives every policy and both roles
 through PostgREST with real JWTs, and deletes everything afterwards including
 on failure. Run it after any change to a migration or to `src/sync`.
+
+(The count said 48 for a while and had drifted; it is the number of `check()`
+call sites, which is worth recounting rather than incrementing by memory.)
 
 Note the variable names have no `EXPO_PUBLIC_` prefix, and must not gain one:
 that prefix is what makes Expo inline a value into the app bundle, and the
@@ -292,6 +328,14 @@ PostgREST, the same path the app takes:
 - An account deletes cleanly, cascade and triggers included.
 - The exact supabase-js query builders in `src/sync/engine.ts` and
   `src/sync/sharing.ts` all run, including the member list embed.
+
+Not verified against the live database yet, because the migration has not been
+applied to one: **everything under "Who added what"**. The suite now covers it
+(a service names the editor who logged it rather than the car's owner, an
+upsert cannot reassign it, a forged `created_by` on insert is ignored, notes
+and mileage logs are stamped the same way, and the engine's unfiltered member
+query returns every member with a name attached), but the checks have only ever
+been read, not run. Apply the migration and run `verify:backend`.
 
 **Not verified: the app itself on a phone.** Nothing here exercised the sync
 engine's own logic, only the queries it makes. The outbox, the cursor

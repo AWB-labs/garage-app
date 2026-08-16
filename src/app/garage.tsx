@@ -20,6 +20,7 @@ import {
 import { useT } from '@/i18n';
 import { resolveCarImage } from '@/lib/carImage';
 import type { Vehicle } from '@/lib/types';
+import { useAttribution } from '@/lib/useAttribution';
 import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
@@ -130,6 +131,25 @@ function GarageCard({
   const spec = `${vehicle.year} ${vehicle.make} ${vehicle.model}`;
   const cardImage = resolveCarImage(vehicle, carImageKey);
 
+  /**
+   * Somebody else's car says so from the role, not from the member list: the
+   * role arrives with the car on the very first sync, while the mirror of who
+   * else is on it lands a cycle later, and a car that appeared out of nowhere
+   * should explain itself immediately.
+   */
+  const { shared, others } = useAttribution(vehicle.id);
+  const sharing =
+    vehicle.role !== 'owner'
+      ? t('garage.shared.withYou')
+      : shared
+        ? t('garage.shared.withOthers', { count: others })
+        : null;
+
+  const mileage = f.mileage(vehicle.currentMileage);
+  const a11y = sharing
+    ? t('garage.card.a11yShared', { name, spec, mileage, sharing })
+    : t('garage.card.a11y', { name, spec, mileage });
+
   const open = () => {
     setActiveVehicle(vehicle.id);
     const push = () => router.push({ pathname: '/car/[id]', params: { id: vehicle.id } });
@@ -146,11 +166,7 @@ function GarageCard({
 
   return (
     <Card
-      accessibilityLabel={t('garage.card.a11y', {
-        name,
-        spec,
-        mileage: f.mileage(vehicle.currentMileage),
-      })}
+      accessibilityLabel={a11y}
       onPress={open}
       onLongPress={() => openSheet({ kind: 'vehicle', vehicle })}
       padding={0}
@@ -191,9 +207,15 @@ function GarageCard({
           }}
         >
           <AppText variant="numM" color="text">
-            {f.mileage(vehicle.currentMileage)}
+            {mileage}
           </AppText>
-          {vehicle.plate ? <Pill label={vehicle.plate} color="textSecondary" /> : null}
+          {/* Both stamps sit together on the end edge. The card is one
+              accessibility element, so the sharing line is already in its
+              label rather than being read from here. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            {sharing ? <Pill label={sharing} icon="share" color="textSecondary" /> : null}
+            {vehicle.plate ? <Pill label={vehicle.plate} color="textSecondary" /> : null}
+          </View>
         </View>
       </View>
     </Card>

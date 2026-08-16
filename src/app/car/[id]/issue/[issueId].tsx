@@ -15,6 +15,7 @@ import { RewardPulse } from '@/components/signature/RewardPulse';
 import { useT } from '@/i18n';
 import { serviceLabel, severityLabel, statusLabel } from '@/lib/labels';
 import type { Issue, IssueStatus, ServiceRecord, Vehicle } from '@/lib/types';
+import { useAttribution } from '@/lib/useAttribution';
 import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSheetsStore } from '@/stores/sheets';
@@ -134,6 +135,7 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
   const resolveIssue = useGarageStore((s) => s.resolveIssue);
   const deleteIssue = useGarageStore((s) => s.deleteIssue);
   const openSheet = useSheetsStore((s) => s.open);
+  const attribution = useAttribution(vehicle.id);
 
   const vehicleServices = React.useMemo(
     () =>
@@ -250,6 +252,11 @@ function IssueDetail({ issue, vehicle }: { issue: Issue; vehicle: Vehicle }) {
     { key: 'status', label: t('issues.field.status'), value: statusLabel(t, issue.status) },
     { key: 'photos', label: t('issues.field.photos'), value: String(issue.photoUris.length) },
   ];
+  // Only on a shared car: on your own, every issue has the same answer.
+  const reportedBy = attribution.name(issue.createdBy);
+  if (reportedBy) {
+    metaCells.push({ key: 'reportedBy', label: t('issues.field.reportedBy'), value: reportedBy });
+  }
   if (issue.status === 'fixed') {
     metaCells.push({
       key: 'fixed',

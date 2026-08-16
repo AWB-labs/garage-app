@@ -2,10 +2,12 @@ import type {
   Issue,
   MileageLog,
   Note,
+  Profile,
   ReminderRule,
   ServiceRecord,
   Settings,
   Vehicle,
+  VehicleMember,
   VehicleRole,
 } from '@/lib/types';
 import { nudgeSync } from '@/sync/nudge';
@@ -196,6 +198,88 @@ export async function clearSyncedVehicles(): Promise<void> {
   await db.runAsync('DELETE FROM synced_vehicles');
 }
 
+// People ------------------------------------------------------------------------
+
+/** Every member of every car on this phone. The names come from listProfiles. */
+export async function listVehicleMembers(): Promise<VehicleMember[]> {
+  const db = await getDb();
+  return db.getAllAsync<VehicleMember>(
+    'SELECT vehicleId, userId, role FROM vehicle_members ORDER BY vehicleId, role, userId'
+  );
+}
+
+/**
+ * Every name this phone has been told, whether or not that person is still on
+ * a car. Read as one list and resolved in memory: a log entry names an id, and
+ * a query per row is the thing this architecture exists to prevent.
+ */
+export async function listProfiles(): Promise<Profile[]> {
+  const db = await getDb();
+  return db.getAllAsync<Profile>('SELECT id, email, displayName FROM profiles');
+}
+
+const memberKey = (r: VehicleMember): string => [r.vehicleId, r.userId, r.role].join('|');
+const profileKey = (r: Profile): string => [r.id, r.email, r.displayName ?? ''].join('|');
+
+/**
+ * Replaces the whole mirror in one transaction, and says whether that changed
+ * anything. The server is the only writer of membership, so there is nothing
+ * to merge; the answer is only needed so a cycle that changed nothing does not
+ * rebuild the stores.
+ *
+ * Rows for a car this phone does not have are dropped rather than inserted.
+ * The engine calls this after the vehicle pull precisely so that they normally
+ * are here, but membership is read at the top of the cycle and a car can go
+ * missing between the two: tombstoned elsewhere, or held back by a pending
+ * local write. The foreign key would reject those, so they are filtered out
+ * and land on a later cycle instead.
+ */
+export async function replaceVehicleMembers(rows: VehicleMember[]): Promise<boolean> {
+  const db = await getDb();
+  const existing = await listVehicleMembers();
+  const known = new Set((await db.getAllAsync<{ id: string }>('SELECT id FROM vehicles')).map((v) => v.id));
+  const next = rows.filter((r) => known.has(r.vehicleId));
+
+  const before = existing.map(memberKey).sort().join('\n');
+  const after = next.map(memberKey).sort().join('\n');
+  if (before === after) return false;
+
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('DELETE FROM vehicle_members');
+    for (const r of next) {
+      await txn.runAsync(
+        'INSERT INTO vehicle_members (vehicleId, userId, role) VALUES (?, ?, ?)',
+        [r.vehicleId, r.userId, r.role]
+      );
+    }
+  });
+  return true;
+}
+
+/**
+ * Adds or refreshes the names, and never removes one. A profile outlives the
+ * membership it arrived with on purpose: somebody who logged a service and
+ * later left the car still has to render as a name.
+ */
+export async function upsertProfiles(rows: Profile[]): Promise<boolean> {
+  if (rows.length === 0) return false;
+  const db = await getDb();
+  const existing = new Set((await listProfiles()).map(profileKey));
+  const fresh = rows.filter((r) => !existing.has(profileKey(r)));
+  if (fresh.length === 0) return false;
+
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    for (const r of fresh) {
+      await txn.runAsync(
+        `INSERT INTO profiles (id, email, displayName) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET email = excluded.email, displayName = excluded.displayName`,
+        [r.id, r.email, r.displayName]
+      );
+    }
+  });
+  return true;
+}
+
 /**
  * Empties the garage and every trace of sync, leaving device preferences
  * (theme, units, currency) alone. Used when signing out and when a different
@@ -210,7 +294,9 @@ export async function wipeGarage(): Promise<void> {
       DELETE FROM issues;
       DELETE FROM reminder_rules;
       DELETE FROM service_records;
+      DELETE FROM vehicle_members;
       DELETE FROM vehicles;
+      DELETE FROM profiles;
       DELETE FROM synced_vehicles;
       DELETE FROM sync_outbox;
       DELETE FROM sync_state;
@@ -300,9 +386,9 @@ export async function getService(id: string): Promise<ServiceRecord | null> {
 export async function insertService(s: ServiceRecord): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO service_records (id, vehicleId, type, customLabel, date, mileage, cost, shop, notes, photoUris)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [s.id, s.vehicleId, s.type, s.customLabel, s.date, s.mileage, s.cost, s.shop, s.notes, JSON.stringify(s.photoUris)]
+    `INSERT INTO service_records (id, vehicleId, type, customLabel, date, mileage, cost, shop, notes, photoUris, createdBy)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [s.id, s.vehicleId, s.type, s.customLabel, s.date, s.mileage, s.cost, s.shop, s.notes, JSON.stringify(s.photoUris), s.createdBy]
   );
   await enqueue('service_records', s.id, 'upsert');
 }
@@ -322,16 +408,24 @@ export async function deleteService(id: string): Promise<void> {
   await enqueue('service_records', id, 'delete');
 }
 
+/**
+ * createdBy is coalesced rather than taken outright, the same care photoUri
+ * gets on the vehicle. The server is authoritative when it has an answer, but
+ * a row logged here and not yet pushed comes back from a pull of a *different*
+ * device's write with created_by still null, and letting that null land would
+ * blank the attribution the phone already knows is right.
+ */
 export async function upsertServiceFromRemote(s: Omit<ServiceRecord, 'photoUris'>): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO service_records (id, vehicleId, type, customLabel, date, mileage, cost, shop, notes, photoUris)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')
+    `INSERT INTO service_records (id, vehicleId, type, customLabel, date, mileage, cost, shop, notes, photoUris, createdBy)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?)
      ON CONFLICT(id) DO UPDATE SET
        vehicleId = excluded.vehicleId, type = excluded.type, customLabel = excluded.customLabel,
        date = excluded.date, mileage = excluded.mileage, cost = excluded.cost,
-       shop = excluded.shop, notes = excluded.notes`,
-    [s.id, s.vehicleId, s.type, s.customLabel, s.date, s.mileage, s.cost, s.shop, s.notes]
+       shop = excluded.shop, notes = excluded.notes,
+       createdBy = COALESCE(excluded.createdBy, service_records.createdBy)`,
+    [s.id, s.vehicleId, s.type, s.customLabel, s.date, s.mileage, s.cost, s.shop, s.notes, s.createdBy]
   );
 }
 
@@ -420,9 +514,9 @@ export async function getIssue(id: string): Promise<Issue | null> {
 export async function insertIssue(i: Issue): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO issues (id, vehicleId, title, description, severity, status, photoUris, createdAt, resolvedByServiceId, resolvedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [i.id, i.vehicleId, i.title, i.description, i.severity, i.status, JSON.stringify(i.photoUris), i.createdAt, i.resolvedByServiceId, i.resolvedAt]
+    `INSERT INTO issues (id, vehicleId, title, description, severity, status, photoUris, createdAt, resolvedByServiceId, resolvedAt, createdBy)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [i.id, i.vehicleId, i.title, i.description, i.severity, i.status, JSON.stringify(i.photoUris), i.createdAt, i.resolvedByServiceId, i.resolvedAt, i.createdBy]
   );
   await enqueue('issues', i.id, 'upsert');
 }
@@ -445,13 +539,14 @@ export async function deleteIssue(id: string): Promise<void> {
 export async function upsertIssueFromRemote(i: Omit<Issue, 'photoUris'>): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO issues (id, vehicleId, title, description, severity, status, photoUris, createdAt, resolvedByServiceId, resolvedAt)
-     VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)
+    `INSERT INTO issues (id, vehicleId, title, description, severity, status, photoUris, createdAt, resolvedByServiceId, resolvedAt, createdBy)
+     VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        vehicleId = excluded.vehicleId, title = excluded.title, description = excluded.description,
        severity = excluded.severity, status = excluded.status, createdAt = excluded.createdAt,
-       resolvedByServiceId = excluded.resolvedByServiceId, resolvedAt = excluded.resolvedAt`,
-    [i.id, i.vehicleId, i.title, i.description, i.severity, i.status, i.createdAt, i.resolvedByServiceId, i.resolvedAt]
+       resolvedByServiceId = excluded.resolvedByServiceId, resolvedAt = excluded.resolvedAt,
+       createdBy = COALESCE(excluded.createdBy, issues.createdBy)`,
+    [i.id, i.vehicleId, i.title, i.description, i.severity, i.status, i.createdAt, i.resolvedByServiceId, i.resolvedAt, i.createdBy]
   );
 }
 
@@ -472,8 +567,8 @@ export async function getNote(id: string): Promise<Note | null> {
 export async function insertNote(n: Note): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO notes (id, vehicleId, body, pinned, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)`,
-    [n.id, n.vehicleId, n.body, n.pinned ? 1 : 0, n.createdAt, n.updatedAt]
+    `INSERT INTO notes (id, vehicleId, body, pinned, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [n.id, n.vehicleId, n.body, n.pinned ? 1 : 0, n.createdAt, n.updatedAt, n.createdBy]
   );
   await enqueue('notes', n.id, 'upsert');
 }
@@ -496,11 +591,12 @@ export async function deleteNote(id: string): Promise<void> {
 export async function upsertNoteFromRemote(n: Note): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO notes (id, vehicleId, body, pinned, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO notes (id, vehicleId, body, pinned, createdAt, updatedAt, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        vehicleId = excluded.vehicleId, body = excluded.body, pinned = excluded.pinned,
-       createdAt = excluded.createdAt, updatedAt = excluded.updatedAt`,
-    [n.id, n.vehicleId, n.body, n.pinned ? 1 : 0, n.createdAt, n.updatedAt]
+       createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
+       createdBy = COALESCE(excluded.createdBy, notes.createdBy)`,
+    [n.id, n.vehicleId, n.body, n.pinned ? 1 : 0, n.createdAt, n.updatedAt, n.createdBy]
   );
 }
 
@@ -519,8 +615,8 @@ export async function getMileageLog(id: string): Promise<MileageLog | null> {
 export async function insertMileageLog(m: MileageLog): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO mileage_logs (id, vehicleId, mileage, date) VALUES (?, ?, ?, ?)`,
-    [m.id, m.vehicleId, m.mileage, m.date]
+    `INSERT INTO mileage_logs (id, vehicleId, mileage, date, createdBy) VALUES (?, ?, ?, ?, ?)`,
+    [m.id, m.vehicleId, m.mileage, m.date, m.createdBy]
   );
   await enqueue('mileage_logs', m.id, 'upsert');
 }
@@ -534,10 +630,11 @@ export async function deleteMileageLog(id: string): Promise<void> {
 export async function upsertMileageLogFromRemote(m: MileageLog): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `INSERT INTO mileage_logs (id, vehicleId, mileage, date) VALUES (?, ?, ?, ?)
+    `INSERT INTO mileage_logs (id, vehicleId, mileage, date, createdBy) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
-       vehicleId = excluded.vehicleId, mileage = excluded.mileage, date = excluded.date`,
-    [m.id, m.vehicleId, m.mileage, m.date]
+       vehicleId = excluded.vehicleId, mileage = excluded.mileage, date = excluded.date,
+       createdBy = COALESCE(excluded.createdBy, mileage_logs.createdBy)`,
+    [m.id, m.vehicleId, m.mileage, m.date, m.createdBy]
   );
 }
 

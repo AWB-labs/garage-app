@@ -27,7 +27,7 @@ import {
 } from '@/components/ui';
 import { useT } from '@/i18n';
 import { serviceLabel, severityLabel, statusLabel } from '@/lib/labels';
-import { buildTimeline, type TimelineEvent } from '@/lib/timeline';
+import { buildTimeline, eventAuthor, type TimelineEvent } from '@/lib/timeline';
 import type {
   Issue,
   IssueSeverity,
@@ -35,6 +35,7 @@ import type {
   Note,
   ServiceRecord,
 } from '@/lib/types';
+import { useAttribution, withAuthor } from '@/lib/useAttribution';
 import { useFormat } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
@@ -191,12 +192,27 @@ function RowCaption({ text }: { text: string }) {
   );
 }
 
+/**
+ * Who added this entry, under the stamp. Null on a car nobody else can see, so
+ * an unshared timeline looks exactly as it always did.
+ */
+function RowAuthor({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <AppText variant="caption" color="textMuted" numberOfLines={1}>
+      {text}
+    </AppText>
+  );
+}
+
 const ServiceRow = React.memo(function ServiceRow({
   service,
   vehicleId,
+  author,
 }: {
   service: ServiceRecord;
   vehicleId: string;
+  author: string | null;
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -205,7 +221,7 @@ const ServiceRow = React.memo(function ServiceRow({
   const dateText = f.date(service.date);
   return (
     <RowShell
-      accessibilityLabel={t('timeline.a11y.service', { label, date: dateText })}
+      accessibilityLabel={withAuthor(t, t('timeline.a11y.service', { label, date: dateText }), author)}
       onPress={() =>
         router.push({
           pathname: '/car/[id]/service/[serviceId]',
@@ -234,6 +250,7 @@ const ServiceRow = React.memo(function ServiceRow({
       <RowCaption
         text={t('timeline.row.caption', { date: dateText, mileage: f.mileage(service.mileage) })}
       />
+      <RowAuthor text={author} />
     </RowShell>
   );
 });
@@ -241,9 +258,11 @@ const ServiceRow = React.memo(function ServiceRow({
 const IssueRow = React.memo(function IssueRow({
   issue,
   vehicleId,
+  author,
 }: {
   issue: Issue;
   vehicleId: string;
+  author: string | null;
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -251,11 +270,15 @@ const IssueRow = React.memo(function IssueRow({
   const dateText = f.date(issue.createdAt);
   return (
     <RowShell
-      accessibilityLabel={t('timeline.a11y.issue', {
-        title: issue.title,
-        severity: severityLabel(t, issue.severity),
-        status: statusLabel(t, issue.status),
-      })}
+      accessibilityLabel={withAuthor(
+        t,
+        t('timeline.a11y.issue', {
+          title: issue.title,
+          severity: severityLabel(t, issue.severity),
+          status: statusLabel(t, issue.status),
+        }),
+        author
+      )}
       onPress={() =>
         router.push({
           pathname: '/car/[id]/issue/[issueId]',
@@ -270,6 +293,7 @@ const IssueRow = React.memo(function IssueRow({
         <IssueStatusPill status={issue.status} />
       </View>
       <RowCaption text={dateText} />
+      <RowAuthor text={author} />
     </RowShell>
   );
 });
@@ -277,9 +301,11 @@ const IssueRow = React.memo(function IssueRow({
 const NoteRow = React.memo(function NoteRow({
   note,
   vehicleId,
+  author,
 }: {
   note: Note;
   vehicleId: string;
+  author: string | null;
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -288,17 +314,24 @@ const NoteRow = React.memo(function NoteRow({
   const dateText = f.date(note.createdAt);
   return (
     <RowShell
-      accessibilityLabel={t('timeline.a11y.note', { date: dateText })}
+      accessibilityLabel={withAuthor(t, t('timeline.a11y.note', { date: dateText }), author)}
       onPress={() => openSheet({ kind: 'note', vehicleId, note })}
       node={<Node icon="dot" tint={colors.textMuted} ring={colors.hairline} />}
     >
       <AppText numberOfLines={2}>{note.body}</AppText>
       <RowCaption text={dateText} />
+      <RowAuthor text={author} />
     </RowShell>
   );
 });
 
-const MileageRow = React.memo(function MileageRow({ log }: { log: MileageLog }) {
+const MileageRow = React.memo(function MileageRow({
+  log,
+  author,
+}: {
+  log: MileageLog;
+  author: string | null;
+}) {
   const { colors } = useTheme();
   const t = useT();
   const f = useFormat();
@@ -306,7 +339,7 @@ const MileageRow = React.memo(function MileageRow({ log }: { log: MileageLog }) 
   const dateText = f.date(log.date);
   return (
     <RowShell
-      accessibilityLabel={t('timeline.a11y.mileage', { reading, date: dateText })}
+      accessibilityLabel={withAuthor(t, t('timeline.a11y.mileage', { reading, date: dateText }), author)}
       node={<Node icon="odometer" tint={colors.textMuted} ring={colors.hairline} />}
     >
       <AppText variant="numM">{reading}</AppText>
@@ -314,6 +347,7 @@ const MileageRow = React.memo(function MileageRow({ log }: { log: MileageLog }) 
         {t('timeline.mileageUpdate')}
       </AppText>
       <RowCaption text={t('timeline.row.caption', { date: dateText, mileage: reading })} />
+      <RowAuthor text={author} />
     </RowShell>
   );
 });
@@ -321,19 +355,22 @@ const MileageRow = React.memo(function MileageRow({ log }: { log: MileageLog }) 
 const TimelineRow = React.memo(function TimelineRow({
   event,
   vehicleId,
+  author,
 }: {
   event: TimelineEvent;
   vehicleId: string;
+  /** Already resolved to a sentence by the screen: null on an unshared car. */
+  author: string | null;
 }) {
   switch (event.kind) {
     case 'service':
-      return <ServiceRow service={event.service} vehicleId={vehicleId} />;
+      return <ServiceRow service={event.service} vehicleId={vehicleId} author={author} />;
     case 'issue':
-      return <IssueRow issue={event.issue} vehicleId={vehicleId} />;
+      return <IssueRow issue={event.issue} vehicleId={vehicleId} author={author} />;
     case 'note':
-      return <NoteRow note={event.note} vehicleId={vehicleId} />;
+      return <NoteRow note={event.note} vehicleId={vehicleId} author={author} />;
     case 'mileage':
-      return <MileageRow log={event.mileage} />;
+      return <MileageRow log={event.mileage} author={author} />;
   }
 });
 
@@ -347,6 +384,9 @@ export default function TimelineScreen() {
   const { colors } = useTheme();
   const t = useT();
   const { reduced, fadeDuration, stagger } = useMotion();
+  // Resolved once for the screen: rows are memoized and this object is stable
+  // while the membership and the language are.
+  const attribution = useAttribution(id);
 
   const events = React.useMemo(
     () => (vehicle ? buildTimeline(vehicle.id, services, issues, notes, mileageLogs) : []),
@@ -450,11 +490,11 @@ export default function TimelineScreen() {
               .overshootClamping(1);
       return (
         <Animated.View entering={entering}>
-          <TimelineRow event={item} vehicleId={id} />
+          <TimelineRow event={item} vehicleId={id} author={attribution.by(eventAuthor(item))} />
         </Animated.View>
       );
     },
-    [id, reduced, stagger]
+    [id, reduced, stagger, attribution]
   );
 
   if (!vehicle) return null;

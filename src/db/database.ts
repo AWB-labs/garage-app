@@ -121,6 +121,38 @@ const MIGRATIONS: string[] = [
   -- My access level for this car. Cars that predate sync are mine.
   ALTER TABLE vehicles ADD COLUMN role TEXT NOT NULL DEFAULT 'owner';
   `,
+  // Attribution: who added each log entry, and the people to resolve those
+  // ids against. Nullable everywhere, because a garage of one never fills it
+  // in and rows that predate this migration have no answer.
+  `
+  ALTER TABLE service_records ADD COLUMN createdBy TEXT;
+  ALTER TABLE issues ADD COLUMN createdBy TEXT;
+  ALTER TABLE notes ADD COLUMN createdBy TEXT;
+  ALTER TABLE mileage_logs ADD COLUMN createdBy TEXT;
+
+  -- Everybody who can see a car this phone can see, mirrored so a shared car
+  -- reads the same offline as online. Rows arrive whole from the membership
+  -- pull and are replaced wholesale, so there is no updatedAt and nothing to
+  -- reconcile: the server is the only writer.
+  CREATE TABLE IF NOT EXISTS vehicle_members (
+    vehicleId TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    userId TEXT NOT NULL,
+    role TEXT NOT NULL,
+    PRIMARY KEY (vehicleId, userId)
+  );
+
+  -- Names for those ids. Kept in its own table rather than denormalized onto
+  -- the membership row because a service record can outlive the membership
+  -- that produced it: somebody who logged an oil change and later left the car
+  -- still has to render as a name and not as a uuid.
+  CREATE TABLE IF NOT EXISTS profiles (
+    id TEXT PRIMARY KEY NOT NULL,
+    email TEXT NOT NULL,
+    displayName TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_members_vehicle ON vehicle_members(vehicleId);
+  `,
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
