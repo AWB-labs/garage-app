@@ -9,7 +9,9 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0D0C0A",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.awblabs.garage",
+      "appleTeamId": "4BGXF4VUFF"
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",
