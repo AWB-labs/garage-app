@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { photoSource } from '@/lib/photos';
 import type { Vehicle } from '@/lib/types';
 import { durations, radius, springs, useDirection, useTheme } from '@/theme';
 import { CarSilhouette } from './CarSilhouette';
@@ -87,7 +88,7 @@ export function ExpandingHero({ request, onDone }: { request: ExpandingHeroReque
     <Animated.View pointerEvents="none" style={[style, { backgroundColor: colors.inset }]}>
       {request.vehicle.photoUri ? (
         <Image
-          source={{ uri: request.vehicle.photoUri }}
+          source={{ uri: photoSource(request.vehicle.photoUri) }}
           style={{ width: '100%', height: '100%' }}
           contentFit="cover"
         />

@@ -33,10 +33,6 @@ yarn-error.*
 # local env files
 .env
 .env*.local
-!.env.example
-
-# Supabase CLI scratch state
-supabase/.temp/
 
 # typescript
 *.tsbuildinfo

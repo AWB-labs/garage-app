@@ -29,7 +29,6 @@ export const pdf = defineStrings({
     'pdf.field.plate': 'Plate',
     'pdf.field.vin': 'VIN',
     'pdf.field.mileage': 'Current mileage',
-    'pdf.field.role': 'Your access',
     'pdf.field.added': 'Added',
 
     'pdf.col.date': 'Date',
@@ -98,7 +97,6 @@ export const pdf = defineStrings({
     'pdf.field.plate': 'رقم اللوحة',
     'pdf.field.vin': 'رقم الهيكل',
     'pdf.field.mileage': 'قراءة العداد الحالية',
-    'pdf.field.role': 'وصولك',
     'pdf.field.added': 'تاريخ الإضافة',
 
     'pdf.col.date': 'التاريخ',

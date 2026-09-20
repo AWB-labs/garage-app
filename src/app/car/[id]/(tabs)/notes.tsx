@@ -16,7 +16,6 @@ import {
 } from '@/components/ui';
 import { useT } from '@/i18n';
 import type { Note } from '@/lib/types';
-import { useAttribution, withAuthor } from '@/lib/useAttribution';
 import { useFormat } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
@@ -66,8 +65,6 @@ const PinnedStamp = React.memo(function PinnedStamp() {
 
 interface NoteRowProps {
   note: Note;
-  /** Already a sentence, or null on a car nobody else can see. */
-  author: string | null;
   /** Undefined once the mount choreography is over, so recycled rows never replay it. */
   entering: EnteringProp;
   onOpen: (note: Note) => void;
@@ -77,7 +74,6 @@ interface NoteRowProps {
 
 const NoteRow = React.memo(function NoteRow({
   note,
-  author,
   entering,
   onOpen,
   onTogglePin,
@@ -100,13 +96,11 @@ const NoteRow = React.memo(function NoteRow({
           <View
             accessible
             accessibilityRole="button"
-            accessibilityLabel={withAuthor(
-              t,
+            accessibilityLabel={
               note.pinned
                 ? t('notes.a11y.rowPinned', { body: note.body, caption: dateCaption })
-                : t('notes.a11y.row', { body: note.body, caption: dateCaption }),
-              author
-            )}
+                : t('notes.a11y.row', { body: note.body, caption: dateCaption })
+            }
             accessibilityHint={t('notes.a11y.openHint')}
             accessibilityActions={[
               { name: 'longpress', label: t('notes.delete') },
@@ -122,11 +116,6 @@ const NoteRow = React.memo(function NoteRow({
             <AppText variant="label" color="textMuted" style={{ marginTop: space.sm }}>
               {dateCaption}
             </AppText>
-            {author ? (
-              <AppText variant="caption" color="textMuted" numberOfLines={1}>
-                {author}
-              </AppText>
-            ) : null}
           </View>
           <PressableScale
             onPress={() => onTogglePin(note)}
@@ -165,7 +154,6 @@ export default function NotesScreen() {
   const t = useT();
   const typeFonts = useTypeFonts();
   const { textAlign } = useDirection();
-  const attribution = useAttribution(id);
 
   const [query, setQuery] = React.useState('');
   const [focused, setFocused] = React.useState(false);
@@ -240,7 +228,6 @@ export default function NotesScreen() {
       return (
         <NoteRow
           note={item.note}
-          author={attribution.by(item.note.createdBy)}
           entering={entering}
           onOpen={openNote}
           onTogglePin={togglePin}
@@ -248,7 +235,7 @@ export default function NotesScreen() {
         />
       );
     },
-    [openNote, togglePin, confirmDelete, reduced, stagger, attribution]
+    [openNote, togglePin, confirmDelete, reduced, stagger]
   );
 
   if (!vehicle) return null;

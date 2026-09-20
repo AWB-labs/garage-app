@@ -1,30 +1,19 @@
 import { create } from 'zustand';
 
 import * as dao from '@/db/dao';
+import { sweepPhotos, type StagedBackup } from '@/lib/backup';
 import { newId } from '@/lib/id';
 import type {
   Issue,
   IssueSeverity,
   MileageLog,
   Note,
-  Profile,
   ReminderRule,
   ServiceRecord,
   ServiceType,
   Vehicle,
-  VehicleMember,
 } from '@/lib/types';
-import { useAuthStore } from './auth';
-
-/**
- * Who is writing, for the attribution stamp on a new log entry.
- *
- * Null in a build with no backend and before the first sign in, which is the
- * honest answer: there is nobody to name. The server stamps the same value
- * again from the token when the row is pushed, so this is not what makes
- * attribution true, only what makes it visible before the first sync.
- */
-const currentAuthor = (): string | null => useAuthStore.getState().userId;
+import { useSettingsStore } from './settings';
 
 export interface VehicleInput {
   make: string;
@@ -78,29 +67,19 @@ interface GarageState {
   issues: Issue[];
   notes: Note[];
   mileageLogs: MileageLog[];
-  /**
-   * Everybody who can see one of these cars, mirrored from the server by the
-   * sync engine. Empty in a build with no backend and on a car nobody has been
-   * added to, which is what every "is this shared" test reads.
-   */
-  members: VehicleMember[];
-  /**
-   * Names for the ids in `members` and on every log entry. A separate list
-   * because it outlives membership: somebody who logged a service and later
-   * left the car still has to render as a name.
-   */
-  people: Profile[];
 
   hydrate: () => Promise<void>;
-  /** Re-reads SQLite after sync changed it. Never seeds, never re-picks a car. */
+  /** Re-reads SQLite after something outside the store changed it. */
   reloadFromDb: () => Promise<void>;
+  /**
+   * Swaps the whole garage for a restored backup, photos already on disk.
+   * Everything currently here goes: see `replaceGarage` in the DAO.
+   */
+  restore: (staged: StagedBackup) => Promise<void>;
 
   addVehicle: (input: VehicleInput) => Promise<Vehicle>;
   updateVehicle: (vehicle: Vehicle) => Promise<void>;
-  /** Owner only: tombstones the car so every device drops it. */
   deleteVehicle: (id: string) => Promise<void>;
-  /** Non-owner: takes the car off this phone without touching the original. */
-  leaveVehicle: (id: string) => Promise<void>;
   setActiveVehicle: (id: string) => void;
 
   logService: (input: ServiceInput) => Promise<ServiceRecord>;
@@ -129,15 +108,13 @@ interface GarageState {
  * and only that car: it is found through `meta:seedVehicleId`, the marker the
  * seed wrote, so a real car can never be caught by it.
  *
- * The delete goes through `withRemoteApply` because this is housekeeping, not
- * an edit. Queueing a tombstone would push a deletion for a row the server has
- * most likely never seen, and on a phone that had already adopted the demo car
- * into an account, the cleanup is a plain local removal on every device.
+ * Still here because phones that ran that build are still out there. It costs
+ * one `SELECT` on a key that is almost never set.
  */
 export async function dropDemoVehicle(): Promise<void> {
   const seedVehicleId = await dao.getMeta('seedVehicleId');
   if (!seedVehicleId) return;
-  await dao.withRemoteApply(() => dao.deleteVehicle(seedVehicleId));
+  await dao.deleteVehicle(seedVehicleId);
   await dao.setMeta('seedVehicleId', null);
   await dao.setMeta('seeded', null);
   const remaining = await dao.listVehicles();
@@ -151,17 +128,9 @@ export async function dropDemoVehicle(): Promise<void> {
  */
 export const useGarageStore = create<GarageState>((set, get) => {
   /**
-   * Reminder anchors are derived from the service history, never stamped from
-   * whatever was just written: back-dating, editing or deleting a record has to
-   * move the anchor onto whatever service actually satisfies the rule now. A
-   * rule with no matching service keeps the anchor it was created with: a rule
-   * can be added for work done before the app was, with no record behind it.
-   */
-  /**
    * Takes a car and everything hanging off it out of memory. SQLite has
    * already cascaded the children by the time this runs, so this only mirrors
-   * that; the difference between deleting and leaving is what was queued for
-   * the server, not what is dropped here.
+   * what the database has done.
    */
   const forget = (id: string): void => {
     set((s) => {
@@ -176,11 +145,17 @@ export const useGarageStore = create<GarageState>((set, get) => {
         issues: s.issues.filter((r) => r.vehicleId !== id),
         notes: s.notes.filter((r) => r.vehicleId !== id),
         mileageLogs: s.mileageLogs.filter((r) => r.vehicleId !== id),
-        members: s.members.filter((r) => r.vehicleId !== id),
       };
     });
   };
 
+  /**
+   * Reminder anchors are derived from the service history, never stamped from
+   * whatever was just written: back-dating, editing or deleting a record has to
+   * move the anchor onto whatever service actually satisfies the rule now. A
+   * rule with no matching service keeps the anchor it was created with: a rule
+   * can be added for work done before the app was, with no record behind it.
+   */
   const reanchorReminders = async (vehicleId: string): Promise<void> => {
     const { services, reminders } = get();
     const history = services.filter((s) => s.vehicleId === vehicleId);
@@ -219,35 +194,22 @@ export const useGarageStore = create<GarageState>((set, get) => {
     issues: [],
     notes: [],
     mileageLogs: [],
-    members: [],
-    people: [],
 
     hydrate: async () => {
       // Nothing is ever seeded: a garage starts empty and the first car is the
       // one the person adds. Phones that ran the old build still hold the demo
       // BMW, so it is dropped here, once, before anything reads the tables.
       await dropDemoVehicle();
-      const [
-        vehicles,
-        services,
-        reminders,
-        issues,
-        notes,
-        mileageLogs,
-        members,
-        people,
-        storedActive,
-      ] = await Promise.all([
-        dao.listVehicles(),
-        dao.listServices(),
-        dao.listReminders(),
-        dao.listIssues(),
-        dao.listNotes(),
-        dao.listMileageLogs(),
-        dao.listVehicleMembers(),
-        dao.listProfiles(),
-        dao.getMeta('activeVehicleId'),
-      ]);
+      const [vehicles, services, reminders, issues, notes, mileageLogs, storedActive] =
+        await Promise.all([
+          dao.listVehicles(),
+          dao.listServices(),
+          dao.listReminders(),
+          dao.listIssues(),
+          dao.listNotes(),
+          dao.listMileageLogs(),
+          dao.getMeta('activeVehicleId'),
+        ]);
       const activeVehicleId =
         storedActive && vehicles.some((v) => v.id === storedActive)
           ? storedActive
@@ -260,54 +222,52 @@ export const useGarageStore = create<GarageState>((set, get) => {
         issues,
         notes,
         mileageLogs,
-        members,
-        people,
         activeVehicleId,
       });
     },
 
     reloadFromDb: async () => {
-      const [vehicles, services, reminders, issues, notes, mileageLogs, members, people] =
-        await Promise.all([
-          dao.listVehicles(),
-          dao.listServices(),
-          dao.listReminders(),
-          dao.listIssues(),
-          dao.listNotes(),
-          dao.listMileageLogs(),
-          dao.listVehicleMembers(),
-          dao.listProfiles(),
-        ]);
+      const [vehicles, services, reminders, issues, notes, mileageLogs] = await Promise.all([
+        dao.listVehicles(),
+        dao.listServices(),
+        dao.listReminders(),
+        dao.listIssues(),
+        dao.listNotes(),
+        dao.listMileageLogs(),
+      ]);
       set((s) => {
-        // Sync can take the active car away, either because it was deleted on
-        // another device or because this account was removed from it.
+        // A restore can take the active car away: the backup need not contain
+        // the car this phone happened to be looking at.
         const active =
           s.activeVehicleId && vehicles.some((v) => v.id === s.activeVehicleId)
             ? s.activeVehicleId
             : (vehicles[0]?.id ?? null);
         if (active !== s.activeVehicleId) void dao.setMeta('activeVehicleId', active);
-        return {
-          vehicles,
-          services,
-          reminders,
-          issues,
-          notes,
-          mileageLogs,
-          members,
-          people,
-          activeVehicleId: active,
-        };
+        return { vehicles, services, reminders, issues, notes, mileageLogs, activeVehicleId: active };
       });
     },
 
+    /**
+     * The swap, in the order that makes a failure survivable.
+     *
+     * The rows go in first, in one transaction: until it commits the old
+     * garage is still whole and still on screen. Only then are the photos
+     * nothing points at any more swept, and only then are the preferences
+     * written, because a restore that threw should not have quietly changed
+     * somebody's units on its way out.
+     */
+    restore: async (staged) => {
+      await dao.replaceGarage(staged.contents);
+      sweepPhotos(staged.contents);
+      if (staged.settings) await useSettingsStore.getState().applyAll(staged.settings);
+      await get().reloadFromDb();
+    },
+
     addVehicle: async (input) => {
-      // You own what you add. Cars that arrive through sharing get their role
-      // from the membership pull instead.
       const vehicle: Vehicle = {
         ...input,
         id: newId(),
         createdAt: new Date().toISOString(),
-        role: 'owner',
       };
       await dao.insertVehicle(vehicle);
       set((s) => ({ vehicles: [...s.vehicles, vehicle], activeVehicleId: vehicle.id }));
@@ -325,26 +285,6 @@ export const useGarageStore = create<GarageState>((set, get) => {
       forget(id);
     },
 
-    /**
-     * Leaving is not deleting. The car belongs to somebody else, so the only
-     * correct change is local: drop it from this phone and leave the original
-     * alone.
-     *
-     * withRemoteApply is what makes that true. Without it the same DAO call
-     * queues a tombstone, and the outbox would then try to push "this car is
-     * deleted" for a car this account does not own and, having just left, can
-     * no longer even see. The write cannot land, so it sits in the outbox
-     * retrying against a row that is now invisible to it.
-     *
-     * Membership itself is removed by the caller through sharing.ts, which is
-     * online only on purpose: revoking your own access is a claim the server
-     * has to accept, not something to queue and hope for.
-     */
-    leaveVehicle: async (id) => {
-      await dao.withRemoteApply(() => dao.deleteVehicle(id));
-      forget(id);
-    },
-
     setActiveVehicle: (id) => {
       set({ activeVehicleId: id });
       void dao.setMeta('activeVehicleId', id);
@@ -352,7 +292,7 @@ export const useGarageStore = create<GarageState>((set, get) => {
 
     logService: async (input) => {
       const { resolvesIssueId, ...fields } = input;
-      const service: ServiceRecord = { ...fields, id: newId(), createdBy: currentAuthor() };
+      const service: ServiceRecord = { ...fields, id: newId() };
       await dao.insertService(service);
       set((s) => ({ services: [service, ...s.services] }));
 
@@ -419,7 +359,6 @@ export const useGarageStore = create<GarageState>((set, get) => {
         createdAt: new Date().toISOString(),
         resolvedByServiceId: null,
         resolvedAt: null,
-        createdBy: currentAuthor(),
       };
       await dao.insertIssue(issue);
       set((s) => ({ issues: [issue, ...s.issues] }));
@@ -458,7 +397,6 @@ export const useGarageStore = create<GarageState>((set, get) => {
         pinned: false,
         createdAt: now,
         updatedAt: now,
-        createdBy: currentAuthor(),
       };
       await dao.insertNote(note);
       set((s) => ({ notes: [note, ...s.notes] }));
@@ -492,7 +430,6 @@ export const useGarageStore = create<GarageState>((set, get) => {
         vehicleId,
         mileage,
         date: date ?? new Date().toISOString(),
-        createdBy: currentAuthor(),
       };
       await dao.insertMileageLog(log);
       set((s) => ({ mileageLogs: [log, ...s.mileageLogs] }));

@@ -1,6 +1,6 @@
 # Garage
 
-A premium, local-first car maintenance companion. Dark-first automotive design: a warm-black world where the amber reads as emitted light. Everything lives on the phone, and optionally syncs to an account you can share a car from.
+A premium, local-only car maintenance companion. Dark-first automotive design: a warm-black world where the amber reads as emitted light. Everything lives on the phone: no account, no server, nothing to sign in to.
 
 Track services, set reminders by distance or time, report and resolve issues, keep notes, log mileage on a rolling odometer, and read the whole car's story on one living timeline.
 
@@ -13,60 +13,27 @@ npx expo start
 
 Scan the QR code with **Expo Go** (Android) or the Camera app (iOS). The garage starts empty, and the first car is the one you add.
 
-## Optional: accounts and sync
+## Your data, and how it reaches your next phone
 
-Garage works completely without a backend, and that is the default. Add Supabase credentials and it also gets accounts, sync across every phone you sign in on, and sharing a car with other people.
+There is no account and no server. The garage is a SQLite database and a folder
+of photos on the phone, and nothing else. Two things carry it forward.
 
-```bash
-cp .env.example .env      # then fill in your project URL and anon key
-npx expo start --clear    # restart: env values are read when the bundler starts
-```
+**The phone's own backup.** Both live under the app's `Documents` directory,
+which iOS includes in your iCloud backup. Set up a new iPhone from that backup
+and the whole garage comes back with it, photos included. Nothing to switch on.
 
-**`.env` is not in the repository**, so a fresh clone has no backend and shows no
-sign in screen. That is not a bug, it is the local-only default. Two things trip
-people up:
+**A backup file.** Settings > Backup writes the entire garage, photos and all,
+to a single JSON file and opens the share sheet, so "Save to Files" puts it in
+iCloud Drive or anywhere else. Restoring it asks first, then replaces
+everything on the phone with what is in the file. That is the half that crosses
+to Android, to a phone set up fresh rather than from a backup, and out of
+Apple's hands entirely.
 
-- `EXPO_PUBLIC_` values are inlined when the bundler starts. A Metro that was
-  already running when you wrote `.env` keeps serving the old build, so restart
-  it and reload the app in Expo Go.
-- On startup the app logs which mode it is in, `backend configured` or
-  `no backend`. If you cannot find the sign in screen, read that line first.
+A fresh install opens on an empty garage offering both ways in: add your first
+car, or restore a backup. A backup written by the older Garage that had
+accounts still restores, so there is a path off it.
 
-Setup, the migrations, and the access model are in [SUPABASE.md](SUPABASE.md).
-
-### Builds do not read your .env
-
-`.env` is gitignored, and EAS Build uploads your project the same way git sees
-it, so the file never reaches the builder. A build made that way is not broken:
-it is the local-only app, with no sign in screen and no sync, and it installs
-looking perfectly fine. The credentials therefore live as EAS environment
-variables instead, and each profile in `eas.json` names the environment it
-pulls from.
-
-```bash
-eas env:list production                          # what a production build will get
-eas env:create --scope project --name EXPO_PUBLIC_SUPABASE_URL --value ... \
-  --visibility plaintext --environment production
-```
-
-`app.config.js` refuses to build on EAS when either value is missing, so that
-mistake fails at the start of the build rather than in the store. Building the
-local-only app deliberately is still possible with `GARAGE_ALLOW_NO_BACKEND=1`.
-
-Local-first survives the change. SQLite stays the source of truth and every screen still reads from it, so the app works with no signal and reconciles later. What changes:
-
-| | No credentials | With credentials |
-|---|---|---|
-| Sign in | none, straight into the garage | email and password |
-| Your cars | this phone only | every phone you sign in on |
-| Sharing | not available | invite by email as editor or viewer |
-| Photos | on this phone | on this phone, still not synced |
-
-Sharing a car gives the other person their own view of it. The **owner** can share the car and delete it, an **editor** can log services, issues and mileage, and a **viewer** reads. Invite somebody who has no account yet and the invitation waits for them to make one.
-
-A shared car turns up in their garage marked as shared, and from then on every service, issue, note and mileage reading logged on it says who added it. Attribution is stamped by the server from the account that wrote the row and cannot be edited afterwards, so correcting somebody else's record does not make it yours. It appears only on cars more than one person can see: a garage of one looks exactly as it always did.
-
-Useful checks:
+Useful checks:Useful checks:
 
 ```bash
 npx tsc --noEmit                     # strict typecheck
@@ -77,15 +44,14 @@ npx expo export --platform android   # full bundle verification
 
 | Screen | The experience |
 |---|---|
-| Garage | Hero car cards (photo, studio render, or the drawn silhouette), expanding-card transition into the dashboard |
+| Garage | Hero car cards (photo, studio render, or the drawn silhouette), expanding-card transition into the dashboard. Empty, it is the first run: the ignition hero, and the two ways to start |
 | Dashboard | Instrument cluster: rolling odometer with haptic settle, 240 degree health gauge with redline and spring needle, next-due strip, radial quick-action FAB |
 | Timeline | Every service, issue, note, and mileage update on one odometer-tape rail drawn by a single Skia canvas that grows as you scroll |
 | Service | Reminders escalating like one bulb brightening (dim amber, amber, redline), grouped history, receipt photos, phosphor reward pulse when an overdue item clears |
 | Issues | Severity picked on a draggable dial with haptic detents; resolve an issue by linking or logging the service that fixed it |
 | Notes | Searchable, pinnable, spring-reordering |
 | Stats | One oversized spend numeral, spring-grown Skia bar chart, honest category rows |
-| Settings | Language (English, Arabic, or follow the phone), theme (dark-first, light "spec sheet" mode), km/mi, currency, JSON and PDF export, optional studio car imagery key, account and sync status |
-| Sharing | Per car: who can see it, their role, pending invitations. Only when a backend is configured |
+| Settings | Language (English, Arabic, or follow the phone), theme (dark-first, light "spec sheet" mode), km/mi, currency, backup and restore, PDF export, optional studio car imagery key |
 
 ### English and Arabic
 
@@ -95,13 +61,26 @@ Arabic sets in Cairo and IBM Plex Sans Arabic on taller line boxes, with the mon
 
 Every string lives in `src/i18n/strings/`, and the Arabic half of each namespace is typed off the English half, so a missing key or a misnamed placeholder fails `tsc` rather than shipping.
 
-### Export
+### Backup, and the printed record
 
-JSON for a full backup, PDF for something you can read. The PDF is the whole garage as a printed spec sheet: a cover, then per car a details block, service history totalled, reminders with their live state, issues, notes, the mileage log, and spend grouped by service. It follows the interface language, including direction. Receipt photos are not included: they are local file paths, and iOS renders print HTML in a WKWebView that will not load them.
+Two different files for two different jobs.
+
+The **backup** is the one you restore from: every car, every record, every
+photo, in a single JSON file. It is written a record per line through a file
+handle rather than built in memory, because a few years of receipts is tens of
+megabytes once the photos are encoded, and it ends with a sentinel line so a
+truncated file is refused instead of silently restoring three quarters of a
+garage.
+
+The **PDF** is the one you read. The whole garage as a printed spec sheet: a
+cover, then per car a details block, service history totalled, reminders with
+their live state, issues, notes, the mileage log, and spend grouped by service.
+It follows the interface language, including direction. Receipt photos are not
+in it: iOS renders print HTML in a WKWebView that will not load local files.
 
 ### Studio car imagery (optional)
 
-Add an [imagin.studio](https://www.imagin.studio) customer key in Settings and the Add car sheet can fetch a cinematic render from make, model, and year. The image downloads into the app's documents so the garage stays offline-first. Without a key, Garage draws its own car silhouette.
+Add an [imagin.studio](https://www.imagin.studio) customer key in Settings and the Add car sheet can fetch a cinematic render from make, model, and year. The image downloads into the app's photo directory so the garage stays offline-first, and travels in a backup like any other photo. Without a key, Garage draws its own car silhouette.
 
 ## Architecture
 
@@ -111,35 +90,33 @@ src/
     _layout.tsx             fonts, hydration gate, portal + sheet hosts
     garage.tsx              car switcher
     settings.tsx
-    sign-in.tsx             only reachable when a backend is configured
     car/[id]/               per-car stack
       (tabs)/               dashboard, timeline, maintenance, issues, notes, stats
       service/[serviceId]   service detail (spec-sheet layout)
       issue/[issueId]       issue detail + resolve flow
-      members.tsx           who this car is shared with
   theme/                    tokens (single source of all color/type/space/motion/direction), haptics, reduce-motion policy
   i18n/                     the dictionary (one namespace per file, English and Arabic), t(), CLDR plurals
-  db/                       SQLite: WAL, user_version migrations, DAOs, sync outbox, mirrored members
+  db/                       SQLite: WAL, user_version migrations, DAOs, the whole-garage swap a restore uses
   stores/                   Zustand: hydrate once behind the splash, write-through mutations
-  sync/                     the engine (push, pull, reconcile), wire mapping, sharing calls
-  lib/                      derived logic: reminder urgency, health score, timeline merge, stats, formatting, attribution
-supabase/
-  migrations/               Postgres schema, row level security, sharing functions
+  lib/                      derived logic: reminder urgency, health score, timeline merge, stats, formatting, photos, the backup file
   components/
     ui/                     primitives: AppText, Card, Button, Pill, bespoke Icon set, Portal, Skeleton, EmptyState
     signature/              the hero moments: Odometer, HealthGauge, RadialFab, TimelineRail, SeverityDial, SpendChart, RewardPulse, ExpandingHero
     sheets/                 gesture-driven create/edit sheets + SheetHost
 ```
 
-Data flow: SQLite is the source of truth. Stores hydrate once at startup (the splash screen holds until fonts and data are ready), then every mutation writes through the DAO and mirrors in memory. Components never touch the database, and never wait on the network.
+Data flow: SQLite is the source of truth. Stores hydrate once at startup (the splash screen holds until fonts and data are ready), then every mutation writes through the DAO and mirrors in memory. Components never touch the database, and there is no network behind it to wait on.
 
-Sync sits behind that rather than in front of it. Every local change is queued in an outbox as it is written; the engine pushes the queue, pulls what changed elsewhere, writes it to SQLite, and asks the stores to re-read. A change made on a plane is indistinguishable from one made on wifi, except for when it lands.
+Photos are stored by name rather than by path. iOS mints a new app container
+directory on every reinstall and every restore, so an absolute path saved today
+is a dead link tomorrow; the name outlives it, and `photoSource()` rebuilds the
+path against wherever the app currently lives.
 
 Design system: [DESIGN.md](DESIGN.md) documents every token, the motion policy (springs only for what you touch, every animation has a reduce-motion fallback), the icon grammar, and the locked implementation approach for each signature moment. Nothing outside `src/theme` hardcodes a color, size, or spring.
 
 ## Stack
 
-Expo SDK 54 · TypeScript strict · expo-router v6 · Reanimated 4 (UI-thread worklets) · @shopify/react-native-skia · @shopify/flash-list v2 · @gorhom/bottom-sheet v5 · Zustand · expo-sqlite · expo-print · date-fns · @supabase/supabase-js (optional). Runs in Expo Go: no custom native code.
+Expo SDK 54 · TypeScript strict · expo-router v6 · Reanimated 4 (UI-thread worklets) · @shopify/react-native-skia · @shopify/flash-list v2 · @gorhom/bottom-sheet v5 · Zustand · expo-sqlite · expo-file-system · expo-print · date-fns. Runs in Expo Go: no custom native code.
 
 The RTL layout depends on the new architecture: the `direction` style is parsed in the shared Fabric renderer, so it behaves the same on both platforms. On the old architecture it was iOS only.
 

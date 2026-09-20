@@ -2,10 +2,11 @@
 
 A local-first car maintenance app. Read this before touching anything: most of it is knowledge that cost real debugging, and several items are traps you will fall into again if you do the obvious thing.
 
-Three other docs matter:
+Two other docs matter:
 - **DESIGN.md** is the design contract (tokens, motion policy with the reduce-motion fallback table, icon grammar, vocabulary, and the locked implementation of each signature moment). It is the source of truth. If you change a signature moment, update it there too.
 - **README.md** is the user-facing setup and architecture map.
-- **SUPABASE.md** is the backend: how to apply the migrations, the access model, and the schema rules that are load bearing.
+
+Garage had a Supabase backend, with accounts, sync and car sharing. It is gone: no accounts, no server, no network calls of any kind except the optional car-render CDN. The Postgres project has been deleted. Do not add a backend back without being asked, and if you are asked, read the history rather than this file: `git log` before the commit that removed it has the schema, the policies and the reasons.
 
 ## Verify like this
 
@@ -14,14 +15,6 @@ npx tsc --noEmit                     # strict, must be zero
 npx expo export --platform ios       # proves the whole Metro graph, catches what tsc cannot
 npx expo-doctor                      # 18/18
 ```
-
-If you touched `supabase/migrations/` or `src/sync/`, also run the backend suite. It creates throwaway accounts, exercises every policy and both roles against the real database, and deletes them again:
-
-```bash
-SUPABASE_URL=... SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... npm run verify:backend
-```
-
-65 checks, all must pass. It caught two bugs that `tsc` and a bundle export both waved through, and the regression guards for those are still in it. Count the `check()` call sites when you change it rather than incrementing the number from memory: it had drifted to 48 before anybody noticed. Never put the service role key in `.env`: the `EXPO_PUBLIC_` prefix is what inlines a value into the bundle, and that key bypasses every policy in the repo.
 
 A bundle export proves the graph resolves. It does **not** exercise native modules, gestures, or animation, so anything you change in those areas is unverified until it runs on a device. Say so plainly rather than claiming it works.
 
@@ -38,31 +31,39 @@ A bundle export proves the graph resolves. It does **not** exercise native modul
 
 SQLite is the source of truth. Zustand hydrates **once** behind the splash (`_layout.tsx` holds the native splash until fonts and data are ready), then every mutation writes through the DAO and mirrors in memory. **Components never touch the database**, and never query in `renderItem`.
 
-Supabase sits *behind* that, never in front of it. Screens never await the network: they read SQLite, and the sync engine reconciles in the background. Adding a `supabase.from(...)` call to a screen is the one change that would undo the whole design.
+Nothing sits behind it. There is no server, no account and no sync, so a screen reads SQLite and that is the whole story. The only network call left in the app is the optional car render from imagin.studio, and the app is fully usable with it switched off.
 
 ```
 src/theme/       tokens, motion policy, haptics, layout direction. NOTHING outside this folder hardcodes a color, size, radius, spring, duration, or edge.
 src/i18n/        the dictionary and t(). NOTHING outside this folder holds a user-facing string.
-src/db/          schema (WAL, user_version migrations), DAOs, outbox, the mirrored member and profile tables
-src/stores/      garage (all entities + mutations + who is on each car), settings, auth, sheets (open a sheet by kind)
-src/sync/        engine (push/pull/reconcile), mapping (camelCase <-> snake_case), sharing, nudge
-src/lib/         derived logic: reminder urgency, health score, timeline merge, stats, formatting, labels, attribution, PDF, car imagery, supabase client
+src/db/          schema (WAL, user_version migrations), DAOs, the whole-garage swap a restore uses
+src/stores/      garage (all entities + mutations), settings, sheets (open a sheet by kind)
+src/lib/         derived logic: reminder urgency, health score, timeline merge, stats, formatting, labels, PDF, car imagery, photos, the backup file
 src/components/ui/         primitives, incl. the bespoke Icon set (no icon libraries, ever)
 src/components/signature/  the hero moments
 src/components/sheets/     gesture sheets + SheetHost
 src/app/                   expo-router routes
-supabase/migrations/       Postgres schema and RLS. See SUPABASE.md.
 ```
 
-## The backend is optional, and that is a feature
+## Where the data lives, and how it survives a new phone
 
-With no `EXPO_PUBLIC_SUPABASE_*` in the environment, `isSupabaseConfigured` is false and Garage is exactly the app it always was: local only, no sign in screen, no sync. Every backend entry point checks this. When you add a feature that touches the network, check it too, and make the offline path the one that works.
+Two mechanisms, and they answer different questions. Keep them apart in copy and in your head.
+
+**The phone's own backup, automatically.** `garage.db` sits in expo-sqlite's default directory, which on iOS is `<Documents>/SQLite` (`expo-sqlite/ios/SQLiteModule.swift` appends `SQLite` to `appContext.config.documentDirectory`, and that is `NSDocumentDirectory`: see `expo-modules-core/ios/Core/AppContextConfig.swift`). Photos go to `<Documents>/photos`. iOS puts `Documents/` in the device's iCloud backup unless a file is explicitly excluded, and nothing here excludes anything, so a new iPhone set up from that backup comes back whole. **Do not move either tree, and do not pass a `directory` to `openDatabaseAsync`**, without understanding that it takes the data out of the backup. `_layout.tsx` runs `checkpoint()` when the app leaves the foreground so the WAL is folded back into the main file rather than the backup catching it spread across two.
+
+**The backup file, deliberately.** `src/lib/backup.ts`. One JSON file with the whole garage and every photo in it, handed to the share sheet, which is where "Save to Files" puts it in iCloud Drive. This is the half that crosses to Android, to a phone set up fresh, and out of Apple's hands entirely. Read that file's header comment before changing the format: the line-per-record layout, the ASCII escaping and the `end` sentinel each exist for a stated reason.
+
+**Restoring replaces.** `replaceGarage` in the DAO swaps the entire garage in one exclusive transaction. Merging was considered and rejected: a months-old backup would resurrect every car and record deleted since, and nothing in the file says which rows those were. The confirmation states the loss before it states what arrives.
+
+**The order of a restore is load bearing.** Photos are written first (their names are unique ids, so they cannot collide with what is already there), then the rows are swapped in one transaction, and only then are unreferenced photo files swept. Until that transaction commits the old garage is whole and still on screen, so a restore that throws halfway leaves the phone exactly as it was. Reverse any two of those steps and a failure leaves a garage full of missing pictures.
+
+**A photo row stores a name, not a path.** `src/lib/photos.ts`. The absolute path contains the app container directory and iOS mints a new one on every reinstall and every restore, so a stored `file:///var/mobile/.../photos/x.jpg` is a dead link the moment the app is installed again: nothing crashes, every receipt just renders blank. `photoSource()` rebuilds the path against wherever the app lives today, and it also heals rows written before this by taking the basename off an old absolute path. Every `<Image>` that shows a stored photo goes through it.
 
 ## Language and direction
 
 Garage speaks English and Arabic, and mirrors for Arabic. Both are one setting, `language`, in Settings.
 
-**Every user-facing string lives in `src/i18n/strings/`, one namespace per file.** Keys are flat and dotted (`'service.history.title'`), never nested: the key union is a plain `keyof`, and a call site greps straight to the line that defines it. Components take `useT()`; code outside React (store actions, the sync engine, Alert bodies, the PDF builder) imports `t` from `@/i18n`, which resolves against the language at the moment the string is produced.
+**Every user-facing string lives in `src/i18n/strings/`, one namespace per file.** Keys are flat and dotted (`'service.history.title'`), never nested: the key union is a plain `keyof`, and a call site greps straight to the line that defines it. Components take `useT()`; code outside React (store actions, Alert bodies, the PDF builder, the backup writer) imports `t` from `@/i18n`, which resolves against the language at the moment the string is produced.
 
 **The Arabic half of a namespace is typed off the English half**, so a missing key, a drifted spelling, or a plural translated as a single string is a compile error. `t`'s parameter list is derived from the English template, so a forgotten or misnamed `{placeholder}` does not compile either. "Fully translated" has to be something `tsc` can check.
 
@@ -77,31 +78,6 @@ Garage speaks English and Arabic, and mirrors for Arabic. Both are one setting, 
 `src/app/_layout.tsx` puts a `direction` style on the root view. Fabric hands it to Yoga, and every `flexDirection: 'row'`, `start`, `end`, `marginStart` and `paddingEnd` under it resolves against that, on both platforms. **There is no `I18nManager.forceRTL` in this app and there must not be one**: switching language is a re-render, not a restart, which is also what lets somebody flip back and forth while looking at a screen. This only works because the new architecture is on; on the old one the `direction` style was iOS only.
 
 `src/theme/direction.ts` carries the rest. Read it before touching layout.
-
-## Sync
-
-One cycle, in `src/sync/engine.ts`: claim invitations, pull membership, reconcile, push the outbox, pull each table, reload the stores from SQLite.
-
-- **Conflict resolution is "a pending local write wins".** Push runs before pull, and a row still in the outbox when the pull lands is skipped. Between devices, later write wins.
-- **The outbox holds one entry per row, not a log.** Repeated edits collapse onto the queued entry and keep its sequence number. Push order is table first, sequence second, so a car always reaches the server before the services pointing at it.
-- **Applying a pulled row goes through the same DAO functions a user edit does**, so it is wrapped in `withRemoteApply` to suppress queueing. Without that, every pull immediately re-queues everything it just received.
-- **The pull cursor re-reads a minute of history.** `updated_at` is stamped at statement time and rows become visible at commit time, so a strict cursor can step over a slow transaction forever. Applying is idempotent, so the overlap is free.
-- **`synced_vehicles` is how a revoked share is told apart from an offline creation.** A car in that table that the membership pull no longer returns has been taken away and leaves the phone. A car that was never in it has simply not been pushed yet.
-- **The membership pull reads everybody, not just you.** One query answers "what may I read", "may I write to it", and "who else is on it", because RLS already scopes `vehicle_members` to your own cars. Your own rows are filtered out of it by id as well as by policy, so a loosened policy could never widen what this phone believes it owns. **The result is written to SQLite after the vehicle pull, not with the rest of the membership work**: on a first sync it names cars that do not exist locally yet, and the local mirror has a foreign key to them.
-
-## Sharing and attribution
-
-Sharing itself is `src/sync/sharing.ts` plus `car/[id]/members.tsx`: invite by email, editor or viewer, remove, leave. That part is online only and always was.
-
-What every log entry now carries is **who added it**. `service_records`, `issues`, `notes` and `mileage_logs` each have a `created_by`, and the rules around it are worth knowing before you touch any of them:
-
-- **The server owns the column, the client only reads it.** A trigger stamps `auth.uid()` on insert and restores the old value on update, so nothing the client sends can set or move it. `*ToRemote` in `src/sync/mapping.ts` deliberately does not include it. The local write stamps the same id at creation time so a row reads correctly before its first sync, but that value is a mirror, not the source.
-- **It is immutable on purpose.** An editor correcting somebody else's record does not become its author, and a whole-row upsert (which is what every push is) cannot quietly reassign one.
-- **Names come from a local mirror, never a query.** `vehicle_members` and `profiles` are mirrored into SQLite by the sync engine and hydrated into the garage store, so a shared car reads the same offline as online and no component ever resolves a user id itself. Profiles are **never deleted** from that mirror: a person can log a service and later be removed from the car, and that service still has to render as a name.
-- **`useAttribution(vehicleId)` is the only way to read it.** It is resolved once per screen and passed down to rows, not called per row: rows live in recycled FlashList cells and a stable object is what keeps `React.memo` working. It returns `by()` for a caption ("Added by Sara") and `name()` for a labelled row that already says "Logged by".
-- **Nothing is attributed on a car only one person can see.** `shared` gates the whole feature, so a garage of one, and every build with no backend, looks exactly as it did before.
-
-Both detail screens and every list show it. The chooser marks the cars themselves: somebody else's car reads from `vehicle.role`, not from the member list, because the role arrives with the car on the first sync while the mirror lands a cycle later.
 
 ## Traps (each one already bit us)
 
@@ -122,8 +98,6 @@ Both detail screens and every list show it. The chooser marks the cars themselve
 
 **CSS in the PDF does not mirror either.** `padding: 5pt 6pt 5pt 0` is physical and `dir="rtl"` will not touch it. Use `padding-inline` / `padding-block` in `src/lib/pdf.ts`.
 
-**`language` is the one setting that does not sync.** `user_settings` has four columns and none of them is language, deliberately: it describes the phone, not the garage, and it defaults to following the phone's own locale. `LOCAL_ONLY_SETTING_KEYS` in `src/db/dao.ts` is what stops `writeSetting` queueing a pointless push for it. If you ever do sync it, that needs a migration and a `verify:backend` run.
-
 **Route params.** The `[id]` segment belongs to the parent `car/[id]` route. A tab screen does **not** automatically see it when navigated to programmatically. Every section screen resolves its car through `useRouteVehicle()` (`src/lib/useRouteVehicle.ts`), which falls back to the store's active car. Use that hook; going back to raw `useLocalSearchParams` in a tab screen makes the screen render blank the moment the param is dropped. That is exactly why every section except the dashboard was once empty.
 
 **FlashList v2 recycling.** Cells are keyed by recycle-pool key, not by item id, so the same `Animated.View` instance is handed a different item as you scroll. Consequences, all learned the hard way:
@@ -143,35 +117,19 @@ Both detail screens and every list show it. The chooser marks the cars themselve
 
 **Haptics have exactly one owner per action.** The reward moment fires from the Service screen only when it is **focused**, and only when a service actually advanced a reminder's anchor (not when the rule was merely edited); it does not fire `haptic.save` because the sheet already did. `SegmentedControl` takes a `hapticFor` override so a caller that owns its own haptic (marking an issue Fixed is a *save*, not a *pick*) does not double-buzz. Before adding a haptic, check who else fires on that path.
 
+**A backup file is untrusted input.** It is a file on somebody's disk that can be truncated, hand-edited, or written by a Garage with columns this one does not have. Every row goes through the coercion in `backup.ts` on the way in, and one that fails is dropped rather than trusted or allowed to abort a whole restore. Do not "simplify" that into a cast.
+
+**Do not build a backup as one string.** `JSON.stringify` over a garage with its photos base64-encoded is tens of megabytes, held twice, on exactly the phones with the longest history to lose. The writer streams a line at a time through a `FileHandle` and the reader streams back. `forEachLine`'s `wants` predicate exists so the pass that counts a file's contents can throw photo lines away byte by byte instead of ever assembling one.
+
+**Every line of a backup is ASCII.** `asciiJson` escapes everything above `0x7e` into JSON's own `\uXXXX` form. That is what makes a byte offset a character offset, so a read chunk can be cut anywhere without splitting a character in half, and it keeps encode and decode to one `charCodeAt` each: Hermes provides no `TextEncoder`, and hand-rolled UTF-8 is a good way to corrupt somebody's Arabic notes. The file is still valid JSON.
+
 **Accessibility.** A pressable `Card` is a single accessibility element in RN, so nested buttons inside it are unreachable unless the card passes `accessible={false}` (documented on the prop). Fullscreen overlays must be real modals: `Portal` takes `modal` and hides the host from assistive tech, because TalkBack has no equivalent of `accessibilityViewIsModal`.
 
 **Sheets.** `GarageSheet` passes `animationConfigs` + `overrideReduceMotion`. Without them, bottom-sheet leaves `reduceMotion` unset and Reanimated **snaps** the sheet instantly under the OS reduce-motion flag instead of doing the short translate the motion policy specifies.
 
-**Row ids are TEXT, everywhere, including Postgres.** `newId()` returns `"mfd3k2-a8f2x9q1"`, not a uuid, and offline-first means a row has its final id before it has ever seen a server. Migrating the primary keys to `uuid` would orphan every row already on a phone.
+**Row ids are TEXT.** `newId()` returns `"mfd3k2-a8f2x9q1"`, not a uuid. Changing the shape would orphan every row already on a phone, and a backup file carries those ids verbatim, so it would also make every backup anybody already holds unrestorable.
 
-**Photos never sync.** They are local file paths, and the Postgres schema has no column for them at all. `upsertVehicleFromRemote` and friends deliberately preserve `photoUri` / `photoUris` on conflict rather than taking the pulled value: a pulled row that wrote its missing photo list over the local one would silently wipe every receipt image on the device.
-
-**Deleting is a tombstone, not a DELETE.** A hard delete cannot propagate. `deleted_at` is what other devices see. The one exception is local SQLite, which does hard delete and cascades children; that is fine because the vehicle tombstone makes every device cascade its own children the same way, which is also why deleted children get no outbox entries of their own.
-
-**RLS helper functions must stay `SECURITY DEFINER` and must keep returning `SETOF`.** The first stops the recursion you get from a `vehicle_members` policy that reads `vehicle_members`. The second lets policies read `x in (select app.f())`, which Postgres evaluates once per query instead of once per row. Do not add `FORCE ROW LEVEL SECURITY`: the triggers depend on definer functions bypassing RLS as the table owner.
-
-**A trigger that touches a second table must be SECURITY DEFINER if a cascade can reach it.** Referential actions run as the table owner, but the ordinary triggers they fire run as whoever is holding the knife, and for account deletion that is `supabase_auth_admin`, which has no rights on our tables. This made accounts that owned a car impossible to delete. Full story in SUPABASE.md.
-
-**`INSERT ... RETURNING` makes Postgres check the SELECT policy too.** Adding `.select()` to a `supabase-js` insert changes what RLS has to allow, which is how car creation broke once already. If you add `.select()` to a write, check the read policy covers the new row at that instant, not a moment later once triggers have run.
-
-**`created_by` is not a foreign key, and must not become one.** Both `ON DELETE` actions are traps. Cascade deletes a car's history when a member deletes their account. Set null issues an UPDATE on the log table as part of the referential action, that UPDATE fires the stamping trigger, and the trigger restores the value the action just cleared, so the row ends up violating the constraint from inside a cascade: the account deletion failure above, rebuilt from parts. The column cannot hold garbage anyway, because the trigger is the only thing that ever writes it and what it writes is `auth.uid()`.
-
-**A pulled `created_by` is coalesced, not taken.** `upsertServiceFromRemote` and friends write `COALESCE(excluded.createdBy, <table>.createdBy)`, the same care `photoUri` gets. The server is authoritative when it has an answer, but a null from a row that predates attribution would otherwise blank an answer the phone already knows is right.
-
-**The local `vehicle_members` mirror has a foreign key to `vehicles`.** So it is replaced *after* the vehicle pull, and rows naming a car this phone does not have are dropped rather than inserted. Write it before the cars land and the insert is rejected. They arrive on the next cycle.
-
-**Do not join the name onto the membership row.** `profiles` is its own local table and its own store list because the two have different lifetimes: membership is replaced wholesale on every sync, names are only ever added. A join would make a log entry from somebody who has since left the car render as "Someone else".
-
-**Sharing is the one online-only surface.** Membership is a claim about somebody else's account, so queueing "add this stranger" for later would show access that may never be granted. `src/sync/sharing.ts` talks to Postgres directly and says so when it cannot reach it. Do not route it through the outbox.
-
-**A build does not get your `.env`.** `EXPO_PUBLIC_*` values are inlined when the bundle is built, `.env` is gitignored, and EAS Build uploads the project the way git sees it, so the file never arrives. The result is not a crash, which is what makes it expensive: `isSupabaseConfigured` goes false, `authStatus` resolves to `'disabled'`, the route gate treats that as signed in, and a store build installs as the local-only app with no sign in screen at all. It shipped once. The credentials now live as EAS environment variables (`eas env:list production`), each profile in `eas.json` names its environment, and `app.config.js` throws on an EAS build that is missing either one. `GARAGE_ALLOW_NO_BACKEND=1` is the deliberate opt out. Keep `app.config.js` a guard only: everything static stays in `app.json`.
-
-**Nothing is ever seeded.** A garage starts empty and the first car is the one the person adds: a demo BMW in an account syncs to every device they own and reads as a real car. The seed module is gone, and `dropDemoVehicle()` in `src/stores/garage.ts` removes the leftover from phones that ran the old build. It finds that one car through `meta:seedVehicleId`, the marker the seed wrote, so it can never catch a real one, and it deletes under `withRemoteApply` so the cleanup does not push a tombstone. Hydration calls it; `adoptLocalData` calls it again rather than depend on which one lands first. If you ever want demo data back, put it behind an explicit action in Settings, not on the startup path.
+**Nothing is ever seeded.** A garage starts empty and the first car is the one the person adds; a demo BMW sitting in somebody's garage reads as a real car and gets backed up as one. The seed module is gone, and `dropDemoVehicle()` in `src/stores/garage.ts` removes the leftover from phones that ran the old build. It finds that one car through `meta:seedVehicleId`, the marker the seed wrote, so it can never catch a real one,. Hydration calls it, once, before anything reads the tables. If you ever want demo data back, put it behind an explicit action in Settings, not on the startup path.
 
 ## Car imagery
 
@@ -187,13 +145,12 @@ Arabic copy: the glossary is `src/i18n/strings/domain.ts` and it is authoritativ
 
 ## Known open risks (unverified on device)
 
-- **The sync engine has never run.** The schema and every query it makes are tested against the live database (see SUPABASE.md), but no cycle has executed end to end: not the outbox, not the cursor bookkeeping, not the reconcile pass, not the first sign in adoption. That needs a phone.
-- **The route gate uses `Stack.Protected`.** It is the first-class API in expo-router 6 and reads correctly, but navigation is exactly what a bundle export does not exercise. The failure mode if it is wrong is loud (a blank screen or an immediate error), not subtle.
-- **Local migration 2 adds a column with `ALTER TABLE`.** `vehicles.role` lands on existing installs through the `user_version` gate. Verified by reading, not by upgrading a real database that already had rows.
-- **Local migration 3 does the same, four times over**, plus two new tables. `createdBy` on each log table and the `vehicle_members` / `profiles` mirror land through the same gate, with the same caveat: read, not run against a database that already had rows.
-- **Attribution has never made a round trip.** The migration is not on the live project yet, so the stamping trigger, the immutability guard, and the engine's unfiltered member query with its profile embed are all verified by `tsc`, a bundle export, and reading. `verify:backend` has checks for every one of them and has not been run against a database that has the migration. That is the first thing to do with a connection.
-- **Sign out clears the garage from the phone** after a best effort push. If that push fails while offline, unsynced changes are gone. The confirmation says so and shows the count, but the tradeoff is deliberate: leaving the cars behind means the next person to open the app sees somebody else's garage.
-
+- **Nothing in the backup path has run on a phone.** The file format itself is verified: the writer, the reader and the chunked line splitter were lifted out of `src/lib/backup.ts` and exercised in Node over an in-memory handle, covering a round trip with Arabic, an emoji, an embedded newline and multi-megabyte photo lines, a record landing exactly on a chunk boundary, truncation detection, and `JSON.parse` agreeing with the streamed read. What that does **not** cover is everything below it: `File.pickFileAsync` presenting a real document picker, `FileHandle.writeBytes` against a real file system, `file.base64()` on a real photo, and the share sheet. Those want a device.
+- **`replaceGarage` has never swapped a real garage.** It is one exclusive transaction and reads correctly, but the failure it protects against (a restore that throws halfway) has not been provoked.
+- **Local migration 4 drops five tables and five columns** from installs sitting at `user_version` 3, through the same `user_version` gate as the others. Verified by reading, not by upgrading a database that already had rows. `DROP COLUMN` is refused for a column named by an index, view, trigger or foreign key; none of the five are, and the only index involved goes with its own table.
+- **Photo names are a migration in disguise.** Rows written before this work hold absolute `file://` paths. `photoSource()` heals them by taking the basename, and that path is exercised by nothing but reading. A phone with existing photos is the test.
+- **The route gate is gone, not fixed.** `Stack.Protected` went with the sign in screen, so the stack is now flat. That removes the risk rather than resolving it, but navigation is still what a bundle export does not exercise.
+- **The ignition hero moved screens.** It was built for sign in and now opens the empty garage, bleeding past the gutter inside an `EmptyState`. The Skia geometry is unchanged and takes its width from `useWindowDimensions`, but it has not been seen in its new container, in either direction.
 - **Nothing in Arabic has been seen rendered.** The whole i18n and RTL pass is verified by `tsc`, a bundle export and a reading of the Fabric source, and by nothing else. The mirrored layout, the Arabic faces, the line heights, and the switch-language-while-looking-at-a-screen path all want a phone.
 - **The native stack transition does not mirror.** `animation: 'slide_from_right'` in the route layouts is physical on both platforms: Android's `rns_slide_in_from_right.xml` is a plain translate and Android does not mirror `fromXDelta`, and `RNSScreenStackAnimator.mm` has no RTL branch. It is left alone on purpose. Flipping only the animation would desynchronize it from the pop gesture, which stays on UIKit's native interactive edge because expo-router derives its navigation direction from `I18nManager.isRTL`, which Garage deliberately never sets. Making both agree needs either native RTL (which costs the restart-free language switch) or an undocumented navigation context override. Neither is worth guessing at without a device.
 - **Tab labels are tighter in Arabic.** The two longest section names run about 44 to 48pt at 9pt in a cell that is screen width over six. They fit from a 375pt screen up. At the label role's 1.4x Dynamic Type cap they ellipsize below roughly 400pt, which English already does too, so Arabic reaches an existing ceiling slightly sooner rather than introducing a new one.

@@ -18,20 +18,26 @@ import { CarSilhouette } from './CarSilhouette';
 export interface IgnitionHeroProps {
   width: number;
   height: number;
-  /** Brightens the beam while a sign in is in flight. */
+  /** Brightens the beam while something slow is in flight. */
   busy?: boolean;
 }
 
 /**
- * The sign in hero: a car standing in the dark garage whose headlights come up
- * as the screen arrives.
+ * The first run hero: a car standing in the dark garage whose headlights come
+ * up as the screen arrives.
  *
  * It is the design thesis said out loud. Amber is emitted light in a warm black
- * world, so the one moment before you have an account is the moment the light
- * is switched on. The lamp swells past its resting brightness and settles, the
- * way a filament does, which is why this uses the bloom spring rather than the
- * overshoot-clamped entrance every other screen uses. That is deliberate: the
- * motion policy reserves overshoot for signature moments, and this is one.
+ * world, so the one moment before the garage holds anything of yours is the
+ * moment the light is switched on. The lamp swells past its resting brightness
+ * and settles, the way a filament does, which is why this uses the bloom spring
+ * rather than the overshoot-clamped entrance every other screen uses. That is
+ * deliberate: the motion policy reserves overshoot for signature moments, and
+ * this is one.
+ *
+ * Built for the sign in screen, which no longer exists. It sits on the empty
+ * garage instead, which is the same moment by a different name, and `busy`
+ * lifts the beam while a restore runs exactly as it once did while a sign in
+ * was in flight: waiting reads as the engine being asked for something.
  *
  * One Skia canvas for the whole region, behind the drawn car. The light is the
  * only thing on the canvas; the car itself stays the same SVG the garage cards

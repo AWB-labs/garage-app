@@ -135,7 +135,7 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 7. **Radial FAB**: backdrop dim + 4 bloom actions (56pt, mono-caps labels) rendered in the root portal host as a fullscreen layer (Android clips child touches outside parent bounds). Actions bloom along a tachometer arc with tick marks between them; one open-progress shared value drives staggered springs; tap-dim-to-dismiss.
 8. **Pull-to-refresh**, platform split decided up front: Android uses a tinted `RefreshControl` (amber on graphite). iOS derives pull distance from negative `contentOffset.y` via `useAnimatedScrollHandler` feeding a Skia gauge needle above the header. No extra pan gestures near lists, ever.
 9. **Reward moment**: clearing an overdue service pulses a `phosphor` glow from the row + success haptic; the health gauge needle re-springs to the new score.
-10. **Ignition** (sign in): the drawn car stands left of centre on its odometer tape, and its headlight comes up as the screen arrives. ONE Skia canvas behind the SVG car holds the whole light: a dipped beam (linear gradient wedge from the lamp, landing on the ground line, running off the right edge) and a radial lamp glow. Gradient stops are built with `Skia.Color` from theme hexes, never written as `rgba()` strings, because colour strings reach native unparsed. The lamp radius carries a `bloom` overshoot so the filament swells and settles; opacity cannot, it would clip. Signing in lifts the light to 1.3 and back, so waiting reads as the engine being asked for something. Car geometry is 58% of width, left aligned: centred, the beam has nowhere to go. Light theme halves the intensity, because a glowing headlight on a printed spec sheet is a lie.
+10. **Ignition** (first run, on the empty garage): the drawn car stands left of centre on its odometer tape, and its headlight comes up as the screen arrives. ONE Skia canvas behind the SVG car holds the whole light: a dipped beam (linear gradient wedge from the lamp, landing on the ground line, running off the right edge) and a radial lamp glow. Gradient stops are built with `Skia.Color` from theme hexes, never written as `rgba()` strings, because colour strings reach native unparsed. The lamp radius carries a `bloom` overshoot so the filament swells and settles; opacity cannot, it would clip. A restore in flight lifts the light to 1.3 and back, so waiting reads as the engine being asked for something. It was built for the sign in screen, which no longer exists; the empty garage is the same moment by a different name, and it is the only empty state that gets a drawing instead of a glyph ring. Car geometry is 58% of width, left aligned: centred, the beam has nowhere to go. Light theme halves the intensity, because a glowing headlight on a printed spec sheet is a lie.
 
 ## 7. Motion policy
 
@@ -166,9 +166,8 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 - Errors say what happened and how to fix it: "Couldn't save. Add a title first."
 - Numerals: mileage always grouped ("48,250 km"), money in the chosen currency ("EGP 1,450").
 - Punctuation: no em or en dashes anywhere (UI copy, docs, code comments). Use commas, colons, periods, middots.
-- Sharing roles: exactly `Owner`, `Editor`, `Viewer`. The section is **Sharing**, never "permissions" or "collaborators". People are added to a car, not "invited to a workspace".
-- Attribution on a shared car is `Added by {name}` / `Added by you`, and `Logged by` / `Reported by` where a row carries its own label. Never "author", "created by", or an `@handle`. It appears only on cars more than one person can see. In Arabic it is `بواسطة`, a preposition and never a verb: Arabic conjugates for the subject's gender and the app does not know it, so `أضافها` would be wrong for half the people it names.
-- Sync never brags and never blames. State the fact: "Synced 4 minutes ago", "2 changes waiting to upload", "Cannot reach the server. Check your connection." Never "Syncing your data to the cloud!" and never a spinner with no words.
+- Backup copy keeps the two mechanisms apart, because somebody will trust the wrong one. iCloud is **the phone's backup**, automatic, and never called sync: nothing syncs. The file is **a backup**, something you save and hold. The word **Restore** is reserved for reading one back, and it always says what it replaces before it says what it brings.
+- The restore confirmation is the one destructive dialog that is not about a single record. It states the loss first ("Everything now in Garage on this phone is replaced"), then the gain, then the button, which is `Replace garage` and never "OK".
 
 ### Arabic
 
@@ -191,10 +190,8 @@ src/
     _layout.tsx           fonts, theme, providers, portal host, sheet host
     index.tsx             redirect: garage or active car dashboard
     garage.tsx            car switcher (hero cards)
-    settings.tsx          theme, units, currency, export, account and sync
-    sign-in.tsx           email and password, only when a backend is configured
+    settings.tsx          theme, units, currency, backup and restore, PDF export
     car/[id]/_layout.tsx  custom section tab bar
-    car/[id]/members.tsx  sharing: people, roles, pending invitations
     car/[id]/index.tsx    dashboard
     car/[id]/timeline.tsx
     car/[id]/maintenance.tsx
@@ -204,13 +201,12 @@ src/
   theme/                  tokens, ThemeProvider, motion, haptics
   db/                     sqlite (async API, WAL, user_version migrations), DAOs
   stores/                 zustand: hydrate once at startup, write-through mutations
-  sync/                   optional Supabase layer: outbox push, pull, reconcile, sharing
   components/ui/          AppText, Screen, Card, Button, Pill, Icon, Skeleton, EmptyState, SectionHeader, GrainOverlay
   components/signature/   Odometer, HealthGauge, TimelineRail, SeverityDial, RadialFab, RefreshGauge, ExpandingCard
   components/sheets/      one sheet per entity, sheet-manager store
-  lib/                    derived logic: reminder status, health score, timeline merge, stats, format
+  lib/                    derived logic: reminder status, health score, timeline merge, stats, format, photos, the backup file
 ```
 
 Data flow: SQLite is the source of truth → zustand hydrates once behind the splash → mutations write through DAOs then update the store in memory. No queries in components or `renderItem`.
 
-Sync, when configured, is strictly behind that line: it writes to SQLite and asks the stores to re-read. **No screen ever awaits the network.** There are no loading spinners on data, because there is nothing to wait for. The one exception is Sharing, which is a claim about another person's account and cannot be resolved offline; it says so plainly instead of pretending.
+**No screen ever awaits the network**, because there is no network: no account, no server, no sync. There are no loading spinners on data. The two places a spinner is honest are writing a backup and restoring one, which read and write real files and say how far along they are rather than spinning in silence.

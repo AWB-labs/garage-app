@@ -6,7 +6,7 @@ import { Alert, View } from 'react-native';
 
 import { useT } from '@/i18n';
 import { buildCarImageUrl, downloadCarImage } from '@/lib/carImage';
-import { persistPhoto } from '@/lib/photos';
+import { persistPhoto, photoSource } from '@/lib/photos';
 import { displayToKm, kmToDisplay } from '@/lib/format';
 import type { Vehicle } from '@/lib/types';
 import { useFormat } from '@/lib/useFormat';
@@ -112,12 +112,6 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
     sheetRef.current?.dismiss();
   };
 
-  // Only the owner can delete. An editor or viewer gets "Leave this car" on the
-  // sharing screen instead, which takes the car off their phone and leaves the
-  // original alone. The server enforces the same split, so this is the UI
-  // agreeing with the policy rather than being the thing that protects it.
-  const isOwner = vehicle?.role === 'owner';
-
   const confirmDelete = () => {
     if (!vehicle) return;
     const name = vehicle.nickname ?? `${vehicle.make} ${vehicle.model}`;
@@ -165,7 +159,11 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
         }}
       >
         {photoUri ? (
-          <Image source={{ uri: photoUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+          <Image
+            source={{ uri: photoSource(photoUri) }}
+            style={{ width: '100%', height: '100%' }}
+            contentFit="cover"
+          />
         ) : (
           <View style={{ alignItems: 'center', gap: space.sm }}>
             <CarSilhouette width={150} />
@@ -258,7 +256,7 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
         onPress={save}
         full
       />
-      {vehicle && isOwner ? (
+      {vehicle ? (
         <View style={{ marginTop: space.md }}>
           <Button
             label={t('sheets.vehicle.delete')}

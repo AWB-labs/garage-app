@@ -1,5 +1,29 @@
 import * as SQLite from 'expo-sqlite';
 
+/**
+ * The whole garage, in one SQLite file on the phone.
+ *
+ * Where that file sits is not an implementation detail, it is the backup
+ * story. `openDatabaseAsync` with no directory uses expo-sqlite's
+ * `defaultDatabaseDirectory`, which on iOS is
+ * `appContext.config.documentDirectory + "/SQLite"` (see
+ * `expo-sqlite/ios/SQLiteModule.swift`), and that document directory is
+ * `NSDocumentDirectory` (`expo-modules-core/ios/Core/AppContextConfig.swift`).
+ * iOS includes `Documents/` in the device's iCloud backup unless a file is
+ * explicitly excluded, and nothing here excludes anything. Photos land in
+ * `Documents/photos` through `src/lib/photos.ts`, the same tree.
+ *
+ * So: garage.db and every attached photo ride along in the phone's normal
+ * iCloud backup and come back when somebody restores a new phone from it. Do
+ * not move either one to `Paths.cache`, and do not pass a `directory` here,
+ * without understanding that it takes them out of the backup.
+ *
+ * That covers a restore. It does not cover moving between an iPhone and an
+ * Android, or somebody who sets a new phone up fresh, so the readable backup
+ * file in `src/lib/backup.ts` is the other half and is the one a person can
+ * actually hold.
+ */
+
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 /** Single shared connection. WAL + foreign keys, migrations gated on user_version. */
@@ -13,6 +37,21 @@ async function open(): Promise<SQLite.SQLiteDatabase> {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   await migrate(db);
   return db;
+}
+
+/**
+ * Folds the write-ahead log back into garage.db and truncates it.
+ *
+ * Under WAL a committed write can live in `garage.db-wal` for a long time, and
+ * the main file on its own is then behind. Both files are in the backup, so a
+ * restore is correct either way, but the window where the database is spread
+ * across two files is exactly the window a backup or a file copy runs in.
+ * Called when the app goes to the background and before a backup is written,
+ * which is cheap and makes the file on disk the whole truth.
+ */
+export async function checkpoint(): Promise<void> {
+  const db = await getDb();
+  await db.execAsync('PRAGMA wal_checkpoint(TRUNCATE)');
 }
 
 const MIGRATIONS: string[] = [
@@ -152,6 +191,33 @@ const MIGRATIONS: string[] = [
   );
 
   CREATE INDEX IF NOT EXISTS idx_members_vehicle ON vehicle_members(vehicleId);
+  `,
+  // Garage is local only again. Everything migrations 2 and 3 added existed to
+  // serve a server, and with the server gone it is all dead weight that still
+  // has to be read past on every `SELECT *`.
+  //
+  // Migrations 2 and 3 are left standing above rather than edited away. A
+  // phone that already ran them is at user_version 3 and would never see an
+  // edit, and a fresh install has to arrive at the same schema as an upgraded
+  // one or the two diverge forever. So they still build the tables, and this
+  // one takes them down.
+  //
+  // DROP COLUMN is SQLite 3.35 and up, which is comfortably below what
+  // expo-sqlite bundles. It is refused for a column an index, view, trigger or
+  // foreign key mentions: `role` and the four `createdBy` columns are named by
+  // none of those, and idx_members_vehicle goes with its own table.
+  `
+  DROP TABLE IF EXISTS sync_outbox;
+  DROP TABLE IF EXISTS sync_state;
+  DROP TABLE IF EXISTS synced_vehicles;
+  DROP TABLE IF EXISTS vehicle_members;
+  DROP TABLE IF EXISTS profiles;
+
+  ALTER TABLE vehicles DROP COLUMN role;
+  ALTER TABLE service_records DROP COLUMN createdBy;
+  ALTER TABLE issues DROP COLUMN createdBy;
+  ALTER TABLE notes DROP COLUMN createdBy;
+  ALTER TABLE mileage_logs DROP COLUMN createdBy;
   `,
 ];
 

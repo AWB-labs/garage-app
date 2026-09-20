@@ -5,7 +5,7 @@ import { View } from 'react-native';
 
 import { SeverityDial } from '@/components/signature/SeverityDial';
 import { useT } from '@/i18n';
-import { persistPhoto } from '@/lib/photos';
+import { persistPhoto, photoSource } from '@/lib/photos';
 import type { Issue, IssueSeverity } from '@/lib/types';
 import { useGarageStore } from '@/stores/garage';
 import { haptic, radius, space, useTheme } from '@/theme';
@@ -123,7 +123,7 @@ export function ReportIssueSheet({ vehicleId, issue, onClose }: ReportIssueSheet
         {photoUris.map((uri, index) => (
           <View key={`${uri}-${index}`} style={{ width: THUMB, height: THUMB }}>
             <Image
-              source={{ uri }}
+              source={{ uri: photoSource(uri) }}
               contentFit="cover"
               accessibilityLabel={t('sheets.issue.photo', { index: index + 1 })}
               style={{ width: THUMB, height: THUMB, borderRadius: radius.xs, backgroundColor: colors.inset }}

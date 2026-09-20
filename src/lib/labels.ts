@@ -1,6 +1,6 @@
 import type { TFunction } from '@/i18n';
 import type { ReminderState } from './reminders';
-import type { DistanceUnit, IssueSeverity, IssueStatus, ServiceType, VehicleRole } from './types';
+import type { DistanceUnit, IssueSeverity, IssueStatus, ServiceType } from './types';
 
 /**
  * Domain labels.
@@ -49,16 +49,6 @@ const STATUS_KEYS = {
 
 export function statusLabel(t: TFunction, status: IssueStatus): string {
   return t(STATUS_KEYS[status]);
-}
-
-const ROLE_KEYS = {
-  owner: 'domain.role.owner',
-  editor: 'domain.role.editor',
-  viewer: 'domain.role.viewer',
-} as const;
-
-export function roleLabel(t: TFunction, role: VehicleRole): string {
-  return t(ROLE_KEYS[role]);
 }
 
 const REMINDER_STATE_KEYS = {

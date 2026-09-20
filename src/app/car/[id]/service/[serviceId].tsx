@@ -7,8 +7,8 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { AppText, Button, Card, Icon, PressableScale, Screen, type IconName } from '@/components/ui';
 import { useT } from '@/i18n';
 import { serviceLabel } from '@/lib/labels';
+import { photoSource } from '@/lib/photos';
 import type { ServiceType } from '@/lib/types';
-import { useAttribution } from '@/lib/useAttribution';
 import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSheetsStore } from '@/stores/sheets';
@@ -55,7 +55,6 @@ export default function ServiceDetailScreen() {
   // The record knows its own car, which saves this screen an opinion about
   // route params. Empty while the record is still being found, which resolves
   // to "not shared" and prints nothing.
-  const attribution = useAttribution(service?.vehicleId ?? '');
   // A flag, not the sentence: the message is translated at render time so a
   // language switch while it is showing repaints it.
   const [deleteFailed, setDeleteFailed] = React.useState(false);
@@ -93,12 +92,6 @@ export default function ServiceDetailScreen() {
   }
   if (service.cost != null) {
     specRows.push({ key: 'cost', label: t('service.detail.cost'), value: f.money(service.cost) });
-  }
-  // Last, and only on a shared car: on your own car every record has the same
-  // answer and the row would be furniture.
-  const loggedBy = attribution.name(service.createdBy);
-  if (loggedBy) {
-    specRows.push({ key: 'loggedBy', label: t('service.detail.loggedBy'), value: loggedBy });
   }
 
   const confirmDelete = () => {
@@ -200,7 +193,7 @@ export default function ServiceDetailScreen() {
                   {service.photoUris.map((uri, i) => (
                     <Image
                       key={uri}
-                      source={{ uri }}
+                      source={{ uri: photoSource(uri) }}
                       contentFit="cover"
                       style={{ width: 96, height: 96, borderRadius: radius.sm, backgroundColor: colors.inset }}
                       accessible

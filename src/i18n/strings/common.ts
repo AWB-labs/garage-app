@@ -12,7 +12,6 @@ export const common = defineStrings({
   en: {
     'common.cancel': 'Cancel',
     'common.delete': 'Delete',
-    'common.remove': 'Remove',
     'common.edit': 'Edit',
     'common.close': 'Close',
     'common.back': 'Back',
@@ -21,7 +20,6 @@ export const common = defineStrings({
   ar: {
     'common.cancel': 'إلغاء',
     'common.delete': 'حذف',
-    'common.remove': 'إزالة',
     'common.edit': 'تعديل',
     'common.close': 'إغلاق',
     'common.back': 'رجوع',

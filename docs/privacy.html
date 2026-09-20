@@ -53,12 +53,13 @@
 
   <p class="eyebrow">Garagey</p>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated 28 July 2026</p>
+  <p class="updated">Last updated 20 September 2026</p>
 
   <p class="lede">
-    Garagey keeps your car records on your phone. There is no analytics, no advertising,
-    no tracking, and no third party trackers of any kind. This page explains the few
-    cases where data does leave your device, all of which you choose to switch on.
+    Garagey keeps your car records on your phone. There is no account, no server of ours,
+    no analytics, no advertising, and no third party trackers of any kind. This page
+    explains the only case where anything leaves your device, which you choose to switch
+    on, and the two ways you can move your own records to a new phone.
   </p>
 
   <h2>What Garagey stores, and where</h2>
@@ -68,54 +69,41 @@
     usable this way, with no account and no internet connection.
   </p>
 
-  <h2>If you create an account</h2>
+  <h2>We have no copy of your records</h2>
   <p>
-    An account is optional. It exists so your garage can appear on more than one phone
-    and so you can share a car with somebody else. If you create one, your records are
-    copied to our hosted database so they can sync.
+    Garagey has no accounts and no sign in, and we do not run a server that your records
+    are sent to. Nothing you type into the app is transmitted to us, ever. Earlier
+    versions of Garagey offered an optional account; that service has been shut down and
+    the database behind it deleted.
+  </p>
+
+  <h2>Backups, and moving to a new phone</h2>
+  <p>
+    Because we hold nothing, keeping your records is something you control. There are two
+    ways, and neither involves us.
   </p>
 
   <div class="table-scroll">
   <table>
-    <tr><th>Data</th><th>Where it goes</th></tr>
+    <tr><th>How</th><th>What happens</th></tr>
     <tr>
-      <td>Email address and password</td>
-      <td>Stored by our authentication provider, Supabase. The password is stored hashed, and we never see it.</td>
+      <td>Your phone's own backup</td>
+      <td>Garagey stores its database and your photos in the app's documents folder, which iOS includes in your iCloud backup if you have one switched on. That backup is between you and Apple, under Apple's privacy policy. We have no access to it and no way to read it.</td>
     </tr>
     <tr>
-      <td>Cars: make, model, year, nickname, plate, VIN, mileage</td>
-      <td>Synced to your account so your other devices can read them.</td>
-    </tr>
-    <tr>
-      <td>Service records, reminders, issues, notes, mileage logs</td>
-      <td>Synced to your account.</td>
-    </tr>
-    <tr>
-      <td>Settings: theme, units, currency</td>
-      <td>Synced to your account.</td>
-    </tr>
-    <tr>
-      <td><strong>Photos</strong></td>
-      <td><strong>Never leave your device.</strong> Receipt and issue photos stay in the app's local storage. There is no place for them in our database and they are never uploaded.</td>
+      <td>A backup file you save</td>
+      <td>Settings, Backup writes your whole garage, photos included, to a single file and hands it to the system share sheet. Where it goes from there is your choice: iCloud Drive, another app, or a computer. It is never sent to us.</td>
     </tr>
   </table>
   </div>
 
   <div class="card">
     <p class="muted">
-      Access to your records is enforced at the database level. Your rows are readable
-      only by your account and by anyone you have explicitly shared a specific car with.
+      A backup file contains everything in your garage in readable form, photos included.
+      Treat it the way you would any other personal document, and share it only with
+      people you intend to give your records to.
     </p>
   </div>
-
-  <h2>Sharing a car</h2>
-  <p>
-    You can invite somebody to a car by entering their email address, as an editor who
-    can add records or a viewer who can only read. That email address is stored so the
-    invitation can be matched when they sign in. The person you invite can see that
-    car's records, and nothing else in your garage. You can remove their access at any
-    time, and doing so removes that car from their device.
-  </p>
 
   <h2>Car imagery, off by default</h2>
   <p>
@@ -135,7 +123,6 @@
 
   <h2>Who else is involved</h2>
   <ul>
-    <li><strong>Supabase</strong>, our database and authentication provider, and only if you create an account.</li>
     <li><strong>imagin.studio</strong>, for car renders, and only if you turn car imagery on.</li>
     <li><strong>Apple</strong>, which handles app distribution and any crash reports you have chosen to share with developers in your iOS settings.</li>
   </ul>
@@ -147,14 +134,14 @@
 
   <h2>Keeping and deleting your data</h2>
   <ul>
-    <li>Deleting a car in the app removes it and its records from your devices and from your account.</li>
-    <li>Signing out clears the garage from that phone. Records already synced stay in your account.</li>
-    <li>Deleting your account removes your account and the records stored with it.</li>
-    <li>Local data is removed when you delete the app from your device.</li>
+    <li>Deleting a car in the app removes it and its records from that phone.</li>
+    <li>Restoring a backup replaces everything currently in the app on that phone.</li>
+    <li>Deleting the app removes its database and photos from your device.</li>
+    <li>Any backup file you saved, and any iCloud backup of your phone, is yours to delete wherever you put it.</li>
   </ul>
   <p>
-    To request deletion of your account, or a copy of what is stored for it, contact us
-    using the link below and we will action it.
+    There is nothing for us to delete on request, because we hold nothing. If you want a
+    copy of your records, Settings, Backup gives you the complete set in one file.
   </p>
 
   <h2>Children</h2>
@@ -176,7 +163,7 @@
   </p>
 
   <footer>
-    <a href="./">Garagey</a> · Privacy Policy · Last updated 28 July 2026
+    <a href="./">Garagey</a> · Privacy Policy · Last updated 20 September 2026
   </footer>
 
 </div>

@@ -4,7 +4,7 @@ import * as Sharing from 'expo-sharing';
 
 import type { Language, TFunction } from '@/i18n';
 import { lightColors } from '@/theme/tokens';
-import { roleLabel, serviceLabel, severityLabel, statusLabel, reminderStateLabel } from './labels';
+import { serviceLabel, severityLabel, statusLabel, reminderStateLabel } from './labels';
 import { reminderStatus } from './reminders';
 import { costByType, totalSpent } from './stats';
 import type { Formatters } from './useFormat';
@@ -187,7 +187,6 @@ function carSection(vehicle: Vehicle, data: PdfGarage, loc: PdfLocale): string {
     [t('pdf.field.mileage'), `<span class="num">${esc(f.mileage(vehicle.currentMileage))}</span>`],
     [t('pdf.field.plate'), vehicle.plate ? `<span class="ltr">${esc(vehicle.plate)}</span>` : DASH],
     [t('pdf.field.vin'), vehicle.vin ? `<span class="ltr num">${esc(vehicle.vin)}</span>` : DASH],
-    [t('pdf.field.role'), esc(roleLabel(t, vehicle.role))],
     [t('pdf.field.added'), `<span class="num">${esc(f.date(vehicle.createdAt))}</span>`],
   ];
 

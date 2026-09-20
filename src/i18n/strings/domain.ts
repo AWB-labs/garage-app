@@ -35,10 +35,6 @@ export const domain = defineStrings({
     'domain.status.monitoring': 'Monitoring',
     'domain.status.fixed': 'Fixed',
 
-    'domain.role.owner': 'Owner',
-    'domain.role.editor': 'Editor',
-    'domain.role.viewer': 'Viewer',
-
     'domain.reminder.upcoming': 'Upcoming',
     'domain.reminder.dueSoon': 'Due soon',
     'domain.reminder.overdue': 'Overdue',
@@ -74,9 +70,6 @@ export const domain = defineStrings({
     'domain.status.monitoring': 'تحت الملاحظة',
     'domain.status.fixed': 'مُصلَحة',
 
-    'domain.role.owner': 'مالك',
-    'domain.role.editor': 'محرر',
-    'domain.role.viewer': 'مشاهد',
 
     'domain.reminder.upcoming': 'قادمة',
     'domain.reminder.dueSoon': 'مستحقة قريبًا',

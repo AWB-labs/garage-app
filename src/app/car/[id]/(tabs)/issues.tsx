@@ -17,7 +17,6 @@ import { CarHeader } from '@/components/CarHeader';
 import { useT } from '@/i18n';
 import { severityLabel, statusLabel } from '@/lib/labels';
 import type { Issue, IssueSeverity } from '@/lib/types';
-import { useAttribution, withAuthor } from '@/lib/useAttribution';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
 import { useSheetsStore } from '@/stores/sheets';
@@ -122,12 +121,9 @@ function FixedSubheader() {
 
 const IssueCard = React.memo(function IssueCard({
   issue,
-  author,
   onPress,
 }: {
   issue: Issue;
-  /** Already a sentence, or null on a car nobody else can see. */
-  author: string | null;
   onPress: (issue: Issue) => void;
 }) {
   const { colors } = useTheme();
@@ -137,15 +133,11 @@ const IssueCard = React.memo(function IssueCard({
   return (
     <Card
       onPress={() => onPress(issue)}
-      accessibilityLabel={withAuthor(
-        t,
-        t('issues.cardA11y', {
-          title: issue.title,
-          severity: severityLabel(t, issue.severity),
-          status: statusLabel(t, issue.status),
-        }),
-        author
-      )}
+      accessibilityLabel={t('issues.cardA11y', {
+        title: issue.title,
+        severity: severityLabel(t, issue.severity),
+        status: statusLabel(t, issue.status),
+      })}
       style={[{ marginBottom: space.md }, critical && { borderColor: colors.danger }, fixed && { opacity: 0.92 }]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -164,11 +156,6 @@ const IssueCard = React.memo(function IssueCard({
         <IssueStatusPill status={issue.status} />
         {issue.photoUris.length > 0 ? <PhotoChip count={issue.photoUris.length} /> : null}
       </View>
-      {author ? (
-        <AppText variant="caption" color="textMuted" numberOfLines={1} style={{ marginTop: space.sm }}>
-          {author}
-        </AppText>
-      ) : null}
     </Card>
   );
 });
@@ -179,7 +166,6 @@ export default function IssuesScreen() {
   const openSheet = useSheetsStore((s) => s.open);
   const motion = useMotion();
   const t = useT();
-  const attribution = useAttribution(id);
 
   const vehicleId = vehicle?.id ?? '';
 
@@ -239,16 +225,12 @@ export default function IssuesScreen() {
           {item.kind === 'fixedHeader' ? (
             <FixedSubheader />
           ) : (
-            <IssueCard
-              issue={item.issue}
-              author={attribution.by(item.issue.createdBy)}
-              onPress={openDetail}
-            />
+            <IssueCard issue={item.issue} onPress={openDetail} />
           )}
         </Animated.View>
       );
     },
-    [motion, openDetail, attribution]
+    [motion, openDetail]
   );
 
   if (!vehicle) return null;

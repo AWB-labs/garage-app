@@ -1,4 +1,4 @@
-import { auth } from './auth';
+import { backup } from './backup';
 import { common } from './common';
 import { dashboard } from './dashboard';
 import { domain } from './domain';
@@ -9,10 +9,8 @@ import { notes } from './notes';
 import { pdf } from './pdf';
 import { service } from './service';
 import { settings } from './settings';
-import { sharing } from './sharing';
 import { sheets } from './sheets';
 import { stats } from './stats';
-import { sync } from './sync';
 import { timeline } from './timeline';
 
 /**
@@ -40,10 +38,8 @@ export const en = {
   ...notes.en,
   ...stats.en,
   ...settings.en,
-  ...auth.en,
-  ...sharing.en,
   ...sheets.en,
-  ...sync.en,
+  ...backup.en,
   ...pdf.en,
 };
 
@@ -59,9 +55,7 @@ export const ar = {
   ...notes.ar,
   ...stats.ar,
   ...settings.ar,
-  ...auth.ar,
-  ...sharing.ar,
   ...sheets.ar,
-  ...sync.ar,
+  ...backup.ar,
   ...pdf.ar,
 } satisfies Record<keyof typeof en, unknown>;

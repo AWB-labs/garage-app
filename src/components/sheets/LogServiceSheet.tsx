@@ -7,7 +7,7 @@ import { Alert, Platform, View } from 'react-native';
 import { useLanguage, useT } from '@/i18n';
 import { currencyLabel, displayToKm, kmToDisplay } from '@/lib/format';
 import { serviceLabel } from '@/lib/labels';
-import { persistPhoto } from '@/lib/photos';
+import { persistPhoto, photoSource } from '@/lib/photos';
 import type { ServiceRecord, ServiceType } from '@/lib/types';
 import { SERVICE_TYPES } from '@/lib/types';
 import { useFormat } from '@/lib/useFormat';
@@ -330,7 +330,7 @@ export function LogServiceSheet({
         {photoUris.map((uri, index) => (
           <View key={`${uri}-${index}`} style={{ width: PHOTO_TILE, height: PHOTO_TILE }}>
             <Image
-              source={{ uri }}
+              source={{ uri: photoSource(uri) }}
               contentFit="cover"
               accessibilityLabel={t('sheets.service.receiptPhoto', { index: index + 1 })}
               style={{

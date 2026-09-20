@@ -19,7 +19,6 @@ export const nav = defineStrings({
     'nav.stats': 'Stats',
 
     'nav.switchCar': '{name}. Switch car',
-    'nav.sharing': 'Sharing for {name}',
     'nav.settings': 'Settings',
   },
   ar: {
@@ -31,7 +30,6 @@ export const nav = defineStrings({
     'nav.stats': 'الإحصائيات',
 
     'nav.switchCar': '{name}. تبديل السيارة',
-    'nav.sharing': 'مشاركة {name}',
     'nav.settings': 'الإعدادات',
   },
 });

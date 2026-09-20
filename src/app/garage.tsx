@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { CarSilhouette } from '@/components/signature/CarSilhouette';
 import { ExpandingHero, type ExpandingHeroRequest } from '@/components/signature/ExpandingHero';
+import { IgnitionHero } from '@/components/signature/IgnitionHero';
 import {
   AppText,
   Button,
@@ -20,8 +21,8 @@ import {
 import { useT } from '@/i18n';
 import { resolveCarImage } from '@/lib/carImage';
 import type { Vehicle } from '@/lib/types';
-import { useAttribution } from '@/lib/useAttribution';
 import { useFormat } from '@/lib/useFormat';
+import { useRestore } from '@/lib/useRestore';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
@@ -30,10 +31,12 @@ import { space, springs, useMotion, useTheme } from '@/theme';
 export default function GarageScreen() {
   const t = useT();
   const { colors } = useTheme();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { reduced, stagger } = useMotion();
   const vehicles = useGarageStore((s) => s.vehicles);
   const activeVehicleId = useGarageStore((s) => s.activeVehicleId);
   const openSheet = useSheetsStore((s) => s.open);
+  const restore = useRestore();
   const [expanding, setExpanding] = React.useState<ExpandingHeroRequest | null>(null);
 
   return (
@@ -63,12 +66,37 @@ export default function GarageScreen() {
       </View>
 
       {vehicles.length === 0 ? (
+        /* An empty garage is also what a fresh install opens on, so this is
+           the first run: start a car, or bring one across from the phone this
+           one replaces. The second option is secondary on purpose. Most people
+           opening Garage for the first time have no backup to restore.
+
+           The ignition hero lives here now. It was built for the sign in
+           screen, which is gone, and its meaning carries over unchanged: it is
+           the design thesis said out loud, on the one screen somebody sees
+           before Garage holds anything of theirs. `busy` lifts the beam while
+           a restore runs, which is the same thing it did while a sign in was
+           in flight. It bleeds past the screen gutter so the beam has
+           somewhere to go. */
         <EmptyState
           icon="car"
+          art={
+            <View style={{ marginHorizontal: -space.lg, marginBottom: space.xl }}>
+              <IgnitionHero
+                width={windowWidth}
+                height={Math.max(120, Math.min(windowHeight * 0.23, 190))}
+                busy={restore.busy}
+              />
+            </View>
+          }
           title={t('garage.empty.title')}
           body={t('garage.empty.body')}
           actionLabel={t('garage.empty.action')}
           onAction={() => openSheet({ kind: 'vehicle' })}
+          secondaryLabel={t('garage.empty.restore')}
+          secondaryHint={restore.status ?? t('garage.empty.restoreHint')}
+          onSecondary={restore.start}
+          secondaryBusy={restore.busy}
         />
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: space.xl4 }}>
@@ -131,24 +159,8 @@ function GarageCard({
   const spec = `${vehicle.year} ${vehicle.make} ${vehicle.model}`;
   const cardImage = resolveCarImage(vehicle, carImageKey);
 
-  /**
-   * Somebody else's car says so from the role, not from the member list: the
-   * role arrives with the car on the very first sync, while the mirror of who
-   * else is on it lands a cycle later, and a car that appeared out of nowhere
-   * should explain itself immediately.
-   */
-  const { shared, others } = useAttribution(vehicle.id);
-  const sharing =
-    vehicle.role !== 'owner'
-      ? t('garage.shared.withYou')
-      : shared
-        ? t('garage.shared.withOthers', { count: others })
-        : null;
-
   const mileage = f.mileage(vehicle.currentMileage);
-  const a11y = sharing
-    ? t('garage.card.a11yShared', { name, spec, mileage, sharing })
-    : t('garage.card.a11y', { name, spec, mileage });
+  const a11y = t('garage.card.a11y', { name, spec, mileage });
 
   const open = () => {
     setActiveVehicle(vehicle.id);
@@ -209,13 +221,7 @@ function GarageCard({
           <AppText variant="numM" color="text">
             {mileage}
           </AppText>
-          {/* Both stamps sit together on the end edge. The card is one
-              accessibility element, so the sharing line is already in its
-              label rather than being read from here. */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            {sharing ? <Pill label={sharing} icon="share" color="textSecondary" /> : null}
-            {vehicle.plate ? <Pill label={vehicle.plate} color="textSecondary" /> : null}
-          </View>
+          {vehicle.plate ? <Pill label={vehicle.plate} color="textSecondary" /> : null}
         </View>
       </View>
     </Card>

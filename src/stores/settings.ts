@@ -13,6 +13,8 @@ interface SettingsState extends Settings {
   setCurrency: (currency: string) => void;
   setCarImageKey: (carImageKey: string) => void;
   setLanguage: (language: LanguagePreference) => void;
+  /** Applies a restored backup's preferences, writing each one through. */
+  applyAll: (next: Partial<Settings>) => Promise<void>;
 }
 
 /** Hydrated once at startup; every mutation writes through to SQLite. */
@@ -53,5 +55,23 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setLanguage: (language) => {
     set({ language });
     void dao.writeSetting('language', language);
+  },
+
+  /**
+   * Preferences out of a backup.
+   *
+   * Awaited rather than fired and forgotten, unlike the setters above: a
+   * restore reports that it finished, and it should not say so while the
+   * units it just changed are still on their way to disk. Keys the file did
+   * not carry are left alone, so a backup written by an older Garage does not
+   * reset a preference it never knew about.
+   */
+  applyAll: async (next) => {
+    const keys = Object.keys(next) as (keyof Settings)[];
+    set(next);
+    for (const key of keys) {
+      const value = next[key];
+      if (value !== undefined) await dao.writeSetting(key, value);
+    }
   },
 }));

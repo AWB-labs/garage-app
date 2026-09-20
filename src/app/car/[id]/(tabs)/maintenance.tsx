@@ -38,7 +38,6 @@ import {
   type ReminderStatus,
 } from '@/lib/reminders';
 import type { ServiceRecord, ServiceType } from '@/lib/types';
-import { useAttribution, withAuthor } from '@/lib/useAttribution';
 import { useFormat, type Formatters } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
@@ -366,14 +365,7 @@ const YearHeader = React.memo(function YearHeader({ year }: { year: number }) {
 });
 
 /** One logged service: glyph in a quiet ring, label, mono stamp, cost. */
-const ServiceRow = React.memo(function ServiceRow({
-  service,
-  author,
-}: {
-  service: ServiceRecord;
-  /** Already a sentence, or null on a car nobody else can see. */
-  author: string | null;
-}) {
+const ServiceRow = React.memo(function ServiceRow({ service }: { service: ServiceRecord }) {
   const { colors } = useTheme();
   const { isRTL } = useDirection();
   const typeFonts = useTypeFonts();
@@ -401,13 +393,11 @@ const ServiceRow = React.memo(function ServiceRow({
 
   return (
     <PressableScale
-      accessibilityLabel={withAuthor(
-        t,
+      accessibilityLabel={
         costStr
           ? t('service.row.a11yCost', { label, date: dateStr, mileage: kmStr, cost: costStr })
-          : t('service.row.a11y', { label, date: dateStr, mileage: kmStr }),
-        author
-      )}
+          : t('service.row.a11y', { label, date: dateStr, mileage: kmStr })
+      }
       onPress={openDetail}
       style={{
         flexDirection: 'row',
@@ -444,13 +434,6 @@ const ServiceRow = React.memo(function ServiceRow({
         >
           {dateStr} · {kmStr}
         </AppText>
-        {/* No mono face here: this line is a name, not a reading, and Chivo
-            Mono has no Arabic glyphs to set one in. */}
-        {author ? (
-          <AppText variant="caption" color="textMuted" numberOfLines={1}>
-            {author}
-          </AppText>
-        ) : null}
       </View>
       {costStr ? (
         <AppText variant="smallMedium" color="textSecondary">
@@ -507,7 +490,6 @@ export default function MaintenanceScreen() {
   const openSheet = useSheetsStore((s) => s.open);
   const { reduced, stagger, fadeDuration } = useMotion();
   const t = useT();
-  const attribution = useAttribution(id);
   // Tabs stay mounted once visited, so the reward moment has to know whether
   // this screen is the one on screen.
   const focused = useIsFocused();
@@ -665,7 +647,7 @@ export default function MaintenanceScreen() {
       case 'year':
         return <YearHeader year={item.year} />;
       case 'service':
-        return <ServiceRow service={item.service} author={attribution.by(item.service.createdBy)} />;
+        return <ServiceRow service={item.service} />;
       case 'historyEmpty':
         return (
           <EmptyState

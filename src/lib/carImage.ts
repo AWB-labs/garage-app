@@ -1,6 +1,7 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 
 import { newId } from './id';
+import { photoSource, photosDirectory } from './photos';
 
 /**
  * Studio car renders via the imagin.studio CDN, parameterized by make, model,
@@ -46,7 +47,8 @@ export function resolveCarImage(
   vehicle: { make: string; model: string; year: number; photoUri: string | null },
   carImageKey: string
 ): string | null {
-  if (vehicle.photoUri) return vehicle.photoUri;
+  // Rows store a photo's name, not its path, so this is where it becomes one.
+  if (vehicle.photoUri) return photoSource(vehicle.photoUri);
   if (!carImageKey) return null;
   return buildCarImageUrl({
     key: carImageKey,
@@ -57,17 +59,20 @@ export function resolveCarImage(
 }
 
 /**
- * Downloads a remote car image into the app's document tree so the garage
- * stays local-first after the initial fetch. Returns null on any failure;
- * callers keep the remote URL, which expo-image caches on its own.
+ * Downloads a remote car image into the app's photo directory so the garage
+ * stays local-first after the initial fetch, and so the render travels in a
+ * backup like any other photo. Returns the stored name, or null on failure;
+ * callers then keep the remote URL, which expo-image caches on its own.
  */
 export async function downloadCarImage(url: string): Promise<string | null> {
   try {
-    const dir = new Directory(Paths.document, 'photos');
-    if (!dir.exists) dir.create();
-    const target = new File(dir, `studio-${newId()}.png`);
-    const result = await File.downloadFileAsync(url, target);
-    return result.uri;
+    const target = new File(photosDirectory(), `studio-${newId()}.png`);
+    // The name is the destination's, not the result's: the static is declared
+    // on the native base class and hands back its type, which has no `name`.
+    // The download writes to exactly this file, and the name is fresh every
+    // call, so it can never collide with one already there.
+    await File.downloadFileAsync(url, target);
+    return target.name;
   } catch {
     return null;
   }

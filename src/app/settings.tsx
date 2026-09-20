@@ -4,14 +4,11 @@ import { Alert, ScrollView, TextInput, View } from 'react-native';
 
 import { AppText, Button, Icon, PressableScale, Screen, SectionHeader, SegmentedControl } from '@/components/ui';
 import { useLanguage, useT } from '@/i18n';
+import { exportBackup } from '@/lib/backup';
 import { DEMO_CAR_IMAGE_KEY } from '@/lib/carImage';
-import { exportGarage } from '@/lib/export';
 import { exportGaragePdf } from '@/lib/pdf';
-import { isSupabaseConfigured } from '@/lib/supabase';
 import { useFormat } from '@/lib/useFormat';
-import { deleteAccountAndClearLocal, signOutAndClearLocal, syncNow, useSyncStore } from '@/sync/engine';
-import { removeMember } from '@/sync/sharing';
-import { useAuthStore } from '@/stores/auth';
+import { useRestore } from '@/lib/useRestore';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { backChevron, fonts, radius, space, useIsRTL, useTheme } from '@/theme';
@@ -27,7 +24,9 @@ export default function SettingsScreen() {
   const f = useFormat();
   const language = useLanguage();
   const settings = useSettingsStore();
-  const [exporting, setExporting] = React.useState(false);
+  const restore = useRestore();
+  const [saving, setSaving] = React.useState(false);
+  const [packing, setPacking] = React.useState<{ done: number; total: number } | null>(null);
   const [printing, setPrinting] = React.useState(false);
   const [keyFocused, setKeyFocused] = React.useState(false);
 
@@ -44,9 +43,8 @@ export default function SettingsScreen() {
   };
 
   /**
-   * The readable export. Everything it prints is already in memory, and the
-   * builder is pure, so this never waits on the network any more than the JSON
-   * one does. The share sheet is the only asynchronous part.
+   * The readable export. Everything it prints is already in memory and the
+   * builder is pure, so the share sheet is the only asynchronous part.
    */
   const exportPdf = async () => {
     setPrinting(true);
@@ -70,29 +68,46 @@ export default function SettingsScreen() {
     }
   };
 
-  const exportData = async () => {
-    setExporting(true);
+  /**
+   * The backup. Unlike the PDF this one reads photos off disk as it goes, so
+   * on a garage with years of receipts it is the one operation here that
+   * takes real time.
+   */
+  const saveBackup = async () => {
+    setSaving(true);
     try {
       const s = useGarageStore.getState();
-      await exportGarage({
-        settings: {
-          theme: settings.theme,
-          unit: settings.unit,
-          currency: settings.currency,
-          carImageKey: settings.carImageKey,
-          language: settings.language,
+      await exportBackup(
+        {
+          settings: {
+            theme: settings.theme,
+            unit: settings.unit,
+            currency: settings.currency,
+            carImageKey: settings.carImageKey,
+            language: settings.language,
+          },
+          vehicles: s.vehicles,
+          services: s.services,
+          reminders: s.reminders,
+          issues: s.issues,
+          notes: s.notes,
+          mileageLogs: s.mileageLogs,
         },
-        vehicles: s.vehicles,
-        services: s.services,
-        reminders: s.reminders,
-        issues: s.issues,
-        notes: s.notes,
-        mileageLogs: s.mileageLogs,
-      });
+        // A garage with years of receipts takes real time here, and a spinner
+        // that sits still for twenty seconds reads as a hang.
+        (done, total) => setPacking(total > 0 ? { done, total } : null)
+      );
+    } catch {
+      Alert.alert(t('backup.export.failed'), t('backup.export.failedBody'));
     } finally {
-      setExporting(false);
+      setPacking(null);
+      setSaving(false);
     }
   };
+
+  const busyLine =
+    restore.status ??
+    (packing ? t('backup.export.photos', { done: packing.done, total: packing.total }) : null);
 
   return (
     <Screen>
@@ -196,201 +211,57 @@ export default function SettingsScreen() {
           />
         ) : null}
 
-        {isSupabaseConfigured ? <AccountSection /> : null}
-
-        <SectionHeader overline={t('settings.export.overline')} title={t('settings.export.title')} />
+        <SectionHeader overline={t('backup.overline')} title={t('backup.title')} />
         <AppText variant="small" color="textSecondary" style={{ marginBottom: space.md }}>
-          {isSupabaseConfigured ? t('settings.export.blurbAccount') : t('settings.export.blurbLocal')}
+          {t('backup.icloud')}
         </AppText>
         <AppText variant="small" color="textSecondary" style={{ marginBottom: space.md }}>
-          {t('settings.export.pdfBlurb')}
+          {t('backup.file')}
         </AppText>
         <View style={{ gap: space.md }}>
           <Button
-            label={t('settings.export.pdf')}
-            icon="note"
+            label={t('backup.export.action')}
+            icon="share"
             variant="ghost"
-            onPress={exportPdf}
-            loading={printing}
-            disabled={exporting}
+            onPress={saveBackup}
+            loading={saving}
+            disabled={printing || restore.busy}
             full
           />
           <Button
-            label={t('settings.export.action')}
-            icon="share"
+            label={t('backup.import.action')}
+            icon="garage"
             variant="ghost"
-            onPress={exportData}
-            loading={exporting}
-            disabled={printing}
+            onPress={restore.start}
+            loading={restore.busy}
+            disabled={saving || printing}
             full
           />
+          {busyLine ? (
+            <AppText variant="caption" color="textMuted" center>
+              {busyLine}
+            </AppText>
+          ) : null}
         </View>
 
+        <SectionHeader overline={t('settings.export.overline')} title={t('settings.export.title')} />
+        <AppText variant="small" color="textSecondary" style={{ marginBottom: space.md }}>
+          {t('settings.export.pdfBlurb')}
+        </AppText>
+        <Button
+          label={t('settings.export.pdf')}
+          icon="note"
+          variant="ghost"
+          onPress={exportPdf}
+          loading={printing}
+          disabled={saving || restore.busy}
+          full
+        />
+
         <AppText variant="caption" color="textMuted" center style={{ marginTop: space.xl3 }}>
-          {isSupabaseConfigured ? t('settings.version.account') : t('settings.version.local')}
+          {t('settings.version')}
         </AppText>
       </ScrollView>
     </Screen>
-  );
-}
-
-/**
- * Only rendered when the build carries Supabase credentials. Shows the account,
- * whether anything is still waiting to upload, and the way out.
- */
-function AccountSection() {
-  const { colors } = useTheme();
-  const t = useT();
-  const f = useFormat();
-  const email = useAuthStore((s) => s.email);
-  const userId = useAuthStore((s) => s.userId);
-  const vehicles = useGarageStore((s) => s.vehicles);
-  const { phase, pending, lastSyncedAt, error } = useSyncStore();
-  const [leaving, setLeaving] = React.useState(false);
-  const [deletingAccount, setDeletingAccount] = React.useState(false);
-
-  const status =
-    phase === 'syncing'
-      ? t('settings.sync.syncing')
-      : pending > 0
-        ? t('settings.sync.pending', { count: pending })
-        : lastSyncedAt
-          ? t('settings.sync.syncedAgo', { when: f.relative(lastSyncedAt) })
-          : t('settings.sync.never');
-
-  const confirmSignOut = () => {
-    const warning =
-      pending > 0 ? t('settings.signOut.pending', { count: pending }) : t('settings.signOut.safe');
-
-    Alert.alert(t('settings.signOut.title'), t('settings.signOut.body', { warning }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('settings.signOut.action'),
-        style: 'destructive',
-        onPress: () => {
-          setLeaving(true);
-          // Best effort push before the local copy goes. A failure here is not
-          // a reason to trap somebody in an account they want to leave.
-          syncNow()
-            .catch(() => {})
-            .then(() => useAuthStore.getState().signOut())
-            .then(() => signOutAndClearLocal())
-            .catch(() => {})
-            .finally(() => setLeaving(false));
-        },
-      },
-    ]);
-  };
-
-  const confirmDeleteAccount = () => {
-    if (!userId) return;
-    const owned = vehicles.filter((v) => v.role === 'owner');
-    const shared = vehicles.filter((v) => v.role !== 'owner');
-
-    // Each clause is a whole sentence, so the body is a join rather than a
-    // template with leading spaces baked into the translations.
-    const body = [
-      t('settings.delete.lead'),
-      owned.length > 0 ? t('settings.delete.owned', { count: owned.length }) : '',
-      shared.length > 0 ? t('settings.delete.shared', { count: shared.length }) : '',
-      pending > 0 ? t('settings.delete.pending', { count: pending }) : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-
-    Alert.alert(t('settings.delete.title'), body, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => {
-          setDeletingAccount(true);
-          void (async () => {
-            try {
-              // Best effort: whatever else is still queued gets a chance to
-              // land before the owned cars below queue their own tombstone.
-              await syncNow().catch(() => {});
-
-              for (const v of useGarageStore.getState().vehicles) {
-                if (v.role === 'owner') {
-                  await useGarageStore.getState().deleteVehicle(v.id);
-                } else {
-                  // Online only, same as leaving from the sharing screen:
-                  // the server has to accept the membership is gone rather
-                  // than have it queued and hoped for.
-                  await removeMember(v.id, userId);
-                  await useGarageStore.getState().leaveVehicle(v.id);
-                }
-              }
-
-              // Pushes the tombstones just queued for anything owned, so
-              // other members have a chance to see the delete before the
-              // account RPC below cascades the row away for good.
-              await syncNow().catch(() => {});
-
-              await deleteAccountAndClearLocal();
-            } catch (e) {
-              Alert.alert(
-                t('settings.delete.failedTitle'),
-                e instanceof Error ? e.message : t('settings.delete.failedBody')
-              );
-            } finally {
-              setDeletingAccount(false);
-            }
-          })();
-        },
-      },
-    ]);
-  };
-
-  return (
-    <>
-      <SectionHeader overline={t('settings.account.overline')} title={t('settings.account.title')} />
-      <View style={{ gap: space.xs, marginBottom: space.md }}>
-        {/* An address is a Latin run: Arabic base direction would swing its
-            dots and @ to the wrong end. The signed in fallback is copy. */}
-        <AppText variant="body" numberOfLines={1} ltr={!!email}>
-          {email ?? t('settings.account.signedIn')}
-        </AppText>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <Icon
-            name={error ? 'alert' : phase === 'syncing' ? 'clock' : 'check'}
-            size={14}
-            color={error ? colors.dangerText : colors.textMuted}
-            strokeWidth={1.8}
-          />
-          <AppText variant="caption" color={error ? 'dangerText' : 'textMuted'} style={{ flex: 1 }}>
-            {error ?? status}
-          </AppText>
-        </View>
-      </View>
-      <View style={{ gap: space.md }}>
-        <Button
-          label={t('settings.sync.action')}
-          icon="clock"
-          variant="ghost"
-          onPress={() => void syncNow()}
-          loading={phase === 'syncing'}
-          full
-        />
-        <Button
-          label={t('settings.signOut.action')}
-          variant="danger"
-          onPress={confirmSignOut}
-          loading={leaving}
-          disabled={deletingAccount}
-          full
-        />
-        <Button
-          label={t('settings.delete.action')}
-          icon="trash"
-          variant="danger"
-          onPress={confirmDeleteAccount}
-          loading={deletingAccount}
-          disabled={leaving}
-          full
-        />
-      </View>
-    </>
   );
 }

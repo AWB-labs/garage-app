@@ -31,17 +31,3 @@ export function buildTimeline(
   }
   return events.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
-
-/** The account that added the entry, whichever kind it is. Null before accounts. */
-export function eventAuthor(event: TimelineEvent): string | null {
-  switch (event.kind) {
-    case 'service':
-      return event.service.createdBy;
-    case 'issue':
-      return event.issue.createdBy;
-    case 'note':
-      return event.note.createdBy;
-    case 'mileage':
-      return event.mileage.createdBy;
-  }
-}
