@@ -11,7 +11,10 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.awblabs.garage",
-      "appleTeamId": "4BGXF4VUFF"
+      "appleTeamId": "4BGXF4VUFF",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",
