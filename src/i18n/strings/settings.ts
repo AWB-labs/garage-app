@@ -50,7 +50,7 @@ export const settings = defineStrings({
     'settings.export.pdfFailed': 'Could not make the PDF',
     'settings.export.pdfFailedBody': 'Something went wrong building the document. Try again.',
 
-    'settings.version': 'Garage 1.2.0 · on your phone, and nowhere else',
+    'settings.version': 'Garage 2.0.0 · on your phone, and nowhere else',
   },
   ar: {
     'settings.title': 'الإعدادات',
@@ -90,6 +90,6 @@ export const settings = defineStrings({
     'settings.export.pdfFailed': 'تعذر إنشاء ملف PDF',
     'settings.export.pdfFailedBody': 'حدث خطأ أثناء بناء المستند. حاول مرة أخرى.',
 
-    'settings.version': 'Garage 1.2.0 · على هاتفك، ولا مكان سواه',
+    'settings.version': 'Garage 2.0.0 · على هاتفك، ولا مكان سواه',
   },
 });
