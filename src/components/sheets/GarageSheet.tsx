@@ -63,7 +63,7 @@ export function useSheetGestures(): SheetGestures | null {
  * Android, and lets hardware back dismiss the sheet before navigation.
  *
  * Motion: the sheet opts into the project motion policy rather than the
- * library's defaults. Normal path is the settle token spring; under OS reduce
+ * library's defaults. Normal path is the sheet token spring; under OS reduce
  * motion it is a short non-spring translate (DESIGN.md fallback table), never
  * an instant snap, which is what happens if the sheet is left to Reanimated's
  * ReduceMotion.System default.
@@ -79,7 +79,7 @@ export const GarageSheet = React.forwardRef<GarageSheetHandle, GarageSheetProps>
 
   // Both hooks always run; the reduce-motion branch only picks between them.
   const springConfigs = useBottomSheetSpringConfigs({
-    ...springs.settle,
+    ...springs.sheet,
     reduceMotion: ReduceMotion.Never,
   });
   const timingConfigs = useBottomSheetTimingConfigs({

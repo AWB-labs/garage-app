@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import * as dao from '@/db/dao';
 import type { LanguagePreference } from '@/i18n/language';
-import type { DistanceUnit, Settings, ThemePreference } from '@/lib/types';
+import type { DistanceUnit, OwnershipUnit, Settings, ThemePreference } from '@/lib/types';
 import { DEFAULT_SETTINGS } from '@/lib/types';
 
 interface SettingsState extends Settings {
@@ -13,6 +13,7 @@ interface SettingsState extends Settings {
   setCurrency: (currency: string) => void;
   setCarImageKey: (carImageKey: string) => void;
   setLanguage: (language: LanguagePreference) => void;
+  setOwnershipUnit: (ownershipUnit: OwnershipUnit) => void;
   /** Applies a restored backup's preferences, writing each one through. */
   applyAll: (next: Partial<Settings>) => Promise<void>;
 }
@@ -55,6 +56,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setLanguage: (language) => {
     set({ language });
     void dao.writeSetting('language', language);
+  },
+
+  setOwnershipUnit: (ownershipUnit) => {
+    set({ ownershipUnit });
+    void dao.writeSetting('ownershipUnit', ownershipUnit);
   },
 
   /**

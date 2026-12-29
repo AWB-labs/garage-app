@@ -2,7 +2,7 @@
 
 A premium, local-only car maintenance companion. Dark-first automotive design: a warm-black world where the amber reads as emitted light. Everything lives on the phone: no account, no server, nothing to sign in to.
 
-Track services, set reminders by distance or time, report and resolve issues, keep notes, log mileage on a rolling odometer, and read the whole car's story on one living timeline.
+Track services, set reminders by distance or time, report and resolve issues, keep notes, log mileage on a rolling odometer, log every fuel-up and see what the car really burns, and read the whole car's story on one living timeline.
 
 ## Run it
 
@@ -45,9 +45,11 @@ npx expo export --platform android   # full bundle verification
 | Screen | The experience |
 |---|---|
 | Garage | Hero car cards (photo, studio render, or the drawn silhouette), expanding-card transition into the dashboard. Empty, it is the first run: the ignition hero, and the two ways to start |
-| Dashboard | Instrument cluster: rolling odometer with haptic settle, 240 degree health gauge with redline and spring needle, next-due strip, radial quick-action FAB |
-| Timeline | Every service, issue, note, and mileage update on one odometer-tape rail drawn by a single Skia canvas that grows as you scroll |
-| Service | Reminders escalating like one bulb brightening (dim amber, amber, redline), grouped history, receipt photos, phosphor reward pulse when an overdue item clears |
+| Dashboard | Instrument cluster: rolling odometer with haptic settle, 240 degree health gauge with redline and spring needle, next-due strip, the way into My car and Service, radial quick-action FAB |
+| Timeline | Every service, fuel-up, issue, note, and mileage update on one odometer-tape rail drawn by a single Skia canvas that grows as you scroll |
+| Fuel | Type in the receipt and Garage works out the rest: real consumption measured full tank to full tank, cost per kilometer, the month so far, consumption by month |
+| Service | Opened from the dashboard. Reminders escalating like one bulb brightening (dim amber, amber, redline), grouped history, receipt photos, phosphor reward pulse when an overdue item clears |
+| My car | The car and its engine, how long it has been yours in years or days, the spec, every fluid with its brand, grade, quantity and change interval, and any other rule. Each interval is a live reminder |
 | Issues | Severity picked on a draggable dial with haptic detents; resolve an issue by linking or logging the service that fixed it |
 | Notes | Searchable, pinnable, spring-reordering |
 | Stats | One oversized spend numeral, spring-grown Skia bar chart, honest category rows |
@@ -82,6 +84,29 @@ in it: iOS renders print HTML in a WKWebView that will not load local files.
 
 Add an [imagin.studio](https://www.imagin.studio) customer key in Settings and the Add car sheet can fetch a cinematic render from make, model, and year. The image downloads into the app's photo directory so the garage stays offline-first, and travels in a backup like any other photo. Without a key, Garage draws its own car silhouette.
 
+## Shipping an update over the air
+
+`expo-updates` is configured, so a change that is only JavaScript, copy, or images
+can reach installed phones without a store release. Each EAS build profile listens
+on the channel of the same name.
+
+```bash
+npx eas-cli update --channel preview --environment preview --message "What changed"
+npx eas-cli update --channel production --environment production --message "What changed"
+```
+
+The phone checks when Garage opens, downloads in the background, and runs the new
+version the next time it starts. Settings offers a restart for anyone who would
+rather not wait. Undo one with `npx eas-cli update:rollback`.
+
+**An update only reaches builds with the same `version` in `app.json`.** Anything
+native (a new native package, a config plugin, an SDK bump, a permission) needs a
+new `version`, a new build and a store release, in that order. Builds made before
+`expo-updates` was added cannot receive updates at all.
+
+Updates do not run in Expo Go or under `npx expo start`. To try one, install a
+`preview` build.
+
 ## Architecture
 
 ```
@@ -91,21 +116,23 @@ src/
     garage.tsx              car switcher
     settings.tsx
     car/[id]/               per-car stack
-      (tabs)/               dashboard, timeline, maintenance, issues, notes, stats
+      (tabs)/               dashboard, timeline, fuel, issues, notes, stats, under a floating glass bar
+      maintenance           Service, pushed from the dashboard
+      my-car                My car, pushed from the dashboard
       service/[serviceId]   service detail (spec-sheet layout)
       issue/[issueId]       issue detail + resolve flow
   theme/                    tokens (single source of all color/type/space/motion/direction), haptics, reduce-motion policy
   i18n/                     the dictionary (one namespace per file, English and Arabic), t(), CLDR plurals
   db/                       SQLite: WAL, user_version migrations, DAOs, the whole-garage swap a restore uses
   stores/                   Zustand: hydrate once behind the splash, write-through mutations
-  lib/                      derived logic: reminder urgency, health score, timeline merge, stats, formatting, photos, the backup file
+  lib/                      derived logic: reminder urgency, health score, fuel consumption, fluids and rules, ownership, timeline merge, stats, formatting, photos, the backup file
   components/
     ui/                     primitives: AppText, Card, Button, Pill, bespoke Icon set, Portal, Skeleton, EmptyState
-    signature/              the hero moments: Odometer, HealthGauge, RadialFab, TimelineRail, SeverityDial, SpendChart, RewardPulse, ExpandingHero
+    signature/              the hero moments: Odometer, HealthGauge, FuelGauge, RadialFab, TimelineRail, SeverityDial, SpendChart, RewardPulse, ExpandingHero
     sheets/                 gesture-driven create/edit sheets + SheetHost
 ```
 
-Data flow: SQLite is the source of truth. Stores hydrate once at startup (the splash screen holds until fonts and data are ready), then every mutation writes through the DAO and mirrors in memory. Components never touch the database, and there is no network behind it to wait on.
+Data flow: SQLite is the source of truth. Stores hydrate once at startup (the splash screen holds until fonts and data are ready), then every mutation writes through the DAO and mirrors in memory. Components never touch the database, and no screen ever waits on a network.
 
 Photos are stored by name rather than by path. iOS mints a new app container
 directory on every reinstall and every restore, so an absolute path saved today
@@ -116,8 +143,8 @@ Design system: [DESIGN.md](DESIGN.md) documents every token, the motion policy (
 
 ## Stack
 
-Expo SDK 54 · TypeScript strict · expo-router v6 · Reanimated 4 (UI-thread worklets) · @shopify/react-native-skia · @shopify/flash-list v2 · @gorhom/bottom-sheet v5 · Zustand · expo-sqlite · expo-file-system · expo-print · date-fns. Runs in Expo Go: no custom native code.
+Expo SDK 58 · TypeScript strict · expo-router · Reanimated 4 (UI-thread worklets) · @shopify/react-native-skia · @shopify/flash-list v2 · @gorhom/bottom-sheet v5 · Zustand · expo-sqlite · expo-updates · expo-glass-effect · expo-file-system · expo-print · date-fns. Runs in Expo Go: no custom native code.
 
 The RTL layout depends on the new architecture: the `direction` style is parsed in the shared Fabric renderer, so it behaves the same on both platforms. On the old architecture it was iOS only.
 
-SDK 54 is pinned deliberately. Expo Go supports exactly one SDK at a time, so do not bump it without confirming the Expo Go install moved too.
+SDK 58 is pinned deliberately. The store build of Expo Go supports exactly one SDK at a time, so do not bump it without confirming the Expo Go install moved too. iOS 16.4 is the oldest the app runs on.

@@ -69,8 +69,8 @@ export const RefreshGauge = React.memo(function RefreshGauge({ scrollY, refreshi
   }, [refreshing, spin]);
 
   const { facePath, armPath } = React.useMemo(() => {
-    const face = Skia.Path.Make();
-    const arm = Skia.Path.Make();
+    const face = Skia.PathBuilder.Make();
+    const arm = Skia.PathBuilder.Make();
     for (let i = 0; i < TICKS; i += 1) {
       const angle = START + (i / (TICKS - 1)) * SWEEP;
       const isMajor = i % 3 === 0;
@@ -82,7 +82,7 @@ export const RefreshGauge = React.memo(function RefreshGauge({ scrollY, refreshi
       target.moveTo(PIVOT_X + cos * inner, PIVOT_Y + sin * inner);
       target.lineTo(PIVOT_X + cos * R, PIVOT_Y + sin * R);
     }
-    return { facePath: face, armPath: arm };
+    return { facePath: face.build(), armPath: arm.build() };
   }, []);
 
   const rotation = useDerivedValue(() => {

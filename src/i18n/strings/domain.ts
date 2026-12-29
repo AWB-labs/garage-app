@@ -25,7 +25,15 @@ export const domain = defineStrings({
     'domain.service.filters': 'Filters',
     'domain.service.battery': 'Battery',
     'domain.service.inspection': 'Inspection',
+    'domain.service.transmission': 'Transmission oil',
+    'domain.service.brakeFluid': 'Brake fluid',
+    'domain.service.coolant': 'Coolant',
     'domain.service.custom': 'Custom',
+
+    // Oil is the one fluid whose service has a name of its own.
+    'domain.fluid.oil': 'Engine oil',
+
+    'domain.fuel.grade': '{grade} octane',
 
     'domain.severity.low': 'Low',
     'domain.severity.medium': 'Medium',
@@ -60,7 +68,14 @@ export const domain = defineStrings({
     'domain.service.filters': 'الفلاتر',
     'domain.service.battery': 'البطارية',
     'domain.service.inspection': 'الفحص',
+    'domain.service.transmission': 'زيت ناقل الحركة',
+    'domain.service.brakeFluid': 'زيت الفرامل',
+    'domain.service.coolant': 'سائل التبريد',
     'domain.service.custom': 'مخصص',
+
+    'domain.fluid.oil': 'زيت المحرك',
+
+    'domain.fuel.grade': 'بنزين {grade}',
 
     'domain.severity.low': 'منخفضة',
     'domain.severity.medium': 'متوسطة',

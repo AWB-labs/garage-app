@@ -75,14 +75,14 @@ export function IgnitionHero({ width, height, busy = false }: IgnitionHeroProps)
 
     // A dipped beam: narrow at the lamp, spreading as it runs off the far
     // edge, and landing on the road rather than sinking through it.
-    const beam = Skia.Path.Make();
+    const beam = Skia.PathBuilder.Make();
     beam.moveTo(lampX, lampY - 4 * scale);
     beam.lineTo(width, lampY - 20 * scale);
     beam.lineTo(width, groundY);
     beam.lineTo(lampX, lampY + 6 * scale);
     beam.close();
 
-    return { carWidth, carHeight, carX, carY, scale, groundY, lampX, lampY, beam };
+    return { carWidth, carHeight, carX, carY, scale, groundY, lampX, lampY, beam: beam.build() };
   }, [width, height]);
 
   // Rests at 1. Overshoots on ignition, and lifts to 1.3 while signing in, so

@@ -147,13 +147,12 @@ const RollingDigit = React.memo(function RollingDigit({
 function StaticGlyph({ char, color, muted }: { char: string; color: string; muted: string }) {
   const separator = char === ',';
   const style = digitTextStyle(separator ? muted : color);
-  if (separator) {
-    // Let the comma keep its mono advance but pull the neighbors in.
-    style.width = undefined;
-    style.marginHorizontal = -space.sm;
-  }
   return (
-    <Text allowFontScaling={false} style={style}>
+    <Text
+      allowFontScaling={false}
+      // Let the comma keep its mono advance but pull the neighbors in.
+      style={separator ? [style, { width: undefined, marginHorizontal: -space.sm }] : style}
+    >
       {char}
     </Text>
   );

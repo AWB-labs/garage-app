@@ -74,8 +74,8 @@ export const TimelineRail = React.memo(function TimelineRail({
   const { mirror } = useDirection();
 
   const { minorPath, majorPath } = React.useMemo(() => {
-    const minor = Skia.Path.Make();
-    const major = Skia.Path.Make();
+    const minor = Skia.PathBuilder.Make();
+    const major = Skia.PathBuilder.Make();
     if (pathEnd > top) {
       minor.moveTo(x, top);
       minor.lineTo(x, pathEnd);
@@ -89,7 +89,7 @@ export const TimelineRail = React.memo(function TimelineRail({
         index += 1;
       }
     }
-    return { minorPath: minor, majorPath: major };
+    return { minorPath: minor.build(), majorPath: major.build() };
   }, [x, top, pathEnd]);
 
   /** Content scrolls under the canvas: mirror it by translating the tape. */

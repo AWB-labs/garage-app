@@ -15,7 +15,7 @@ import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
 import { useSheetsStore } from '@/stores/sheets';
 import { haptic, hitTarget, radius, space, useTheme } from '@/theme';
-import { AppText, Button, Icon, PressableScale, SegmentedControl, type IconName } from '@/components/ui';
+import { AppText, Button, Icon, PressableScale, SegmentedControl, SERVICE_ICONS } from '@/components/ui';
 import { Field, FieldRow } from './Field';
 import { GarageSheet, type GarageSheetHandle } from './GarageSheet';
 
@@ -28,16 +28,6 @@ export interface LogServiceSheetProps {
   prefillCustomLabel?: string;
   onClose: () => void;
 }
-
-const TYPE_ICONS: Record<ServiceType, IconName> = {
-  oil: 'oil',
-  tires: 'tire',
-  brakes: 'brake',
-  filters: 'filter',
-  battery: 'battery',
-  inspection: 'inspection',
-  custom: 'wrench',
-};
 
 /** Receipt thumbnails are 64pt squares. */
 const PHOTO_TILE = 64;
@@ -209,7 +199,7 @@ export function LogServiceSheet({
           options={SERVICE_TYPES.map((value) => ({
             value,
             label: serviceLabel(t, value),
-            icon: TYPE_ICONS[value],
+            icon: SERVICE_ICONS[value],
           }))}
           value={type}
           onChange={setType}

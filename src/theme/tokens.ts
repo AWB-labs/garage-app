@@ -90,6 +90,12 @@ export const darkColors = {
   skeleton: '#2A251C',
   scrim: 'rgba(6, 5, 3, 0.62)',
   glow: 'rgba(255, 176, 0, 0.16)',
+  /** `bg` at zero alpha. Fading to 'transparent' passes through black on the way. */
+  bgClear: 'rgba(13, 12, 10, 0)',
+  /** Warms the glass, so it reads as smoked rather than as system gray. */
+  glassTint: 'rgba(22, 20, 15, 0.5)',
+  /** Stands in for glass where the platform has none. */
+  glassSolid: 'rgba(22, 20, 15, 0.95)',
 } as const;
 
 /** Light: the printed spec sheet. Paper, ink, stamped labels. */
@@ -119,6 +125,9 @@ export const lightColors: ThemeColors = {
   skeleton: '#EAE5DB',
   scrim: 'rgba(23, 20, 16, 0.38)',
   glow: 'rgba(138, 90, 0, 0.14)',
+  bgClear: 'rgba(250, 247, 242, 0)',
+  glassTint: 'rgba(250, 247, 242, 0.5)',
+  glassSolid: 'rgba(250, 247, 242, 0.95)',
 };
 
 export type ThemeColors = { -readonly [K in keyof typeof darkColors]: string };
@@ -194,13 +203,24 @@ export function fontsFor(language: 'en' | 'ar') {
 /** Odometer hero numeral size, used by the Odometer's per-digit cells. */
 export const numHeroSize = 64;
 
+/**
+ * Calm on purpose: 1.5, 3 and 5% overshoot for the first three. They were 9, 12
+ * and 21 once, which people described as bouncing hard. Raise stiffness for
+ * speed; dropping damping is what brings the bounce back.
+ */
 export const springs = {
   /** Buttons, presses, small state changes. */
-  snappy: { damping: 18, stiffness: 220, mass: 1 },
+  snappy: { damping: 22, stiffness: 190, mass: 1 },
   /** Larger surfaces settling: cards, gauge needles, timeline entries. */
-  settle: { damping: 14, stiffness: 160, mass: 1 },
+  settle: { damping: 15, stiffness: 100, mass: 1 },
   /** The radial FAB and reveal choreography, a touch of overshoot. */
-  bloom: { damping: 12, stiffness: 180, mass: 1 },
+  bloom: { damping: 15, stiffness: 115, mass: 1 },
+  /**
+   * Bottom sheets only. Overshoot scales with the distance travelled, so a
+   * spring that reads as a nudge on a needle throws a full-height sheet dozens
+   * of points past its stop. This one lands.
+   */
+  sheet: { damping: 19, stiffness: 110, mass: 1 },
 } as const;
 
 /** Per-element-group entrance stagger, in ms. */

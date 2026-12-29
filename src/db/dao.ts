@@ -1,4 +1,6 @@
 import type {
+  Fluid,
+  FuelLog,
   Issue,
   MileageLog,
   Note,
@@ -9,11 +11,12 @@ import type {
 } from '@/lib/types';
 import { getDb } from './database';
 
-/** Row mappers: SQLite stores photoUris as JSON text and pinned as 0/1. */
+/** Row mappers: SQLite stores photoUris as JSON text, pinned and filledTank as 0/1. */
 
 type ServiceRow = Omit<ServiceRecord, 'photoUris'> & { photoUris: string };
 type IssueRow = Omit<Issue, 'photoUris'> & { photoUris: string };
 type NoteRow = Omit<Note, 'pinned'> & { pinned: number };
+type FuelRow = Omit<FuelLog, 'filledTank'> & { filledTank: number };
 
 const parseUris = (raw: string): string[] => {
   try {
@@ -27,6 +30,7 @@ const parseUris = (raw: string): string[] => {
 const mapService = (r: ServiceRow): ServiceRecord => ({ ...r, photoUris: parseUris(r.photoUris) });
 const mapIssue = (r: IssueRow): Issue => ({ ...r, photoUris: parseUris(r.photoUris) });
 const mapNote = (r: NoteRow): Note => ({ ...r, pinned: r.pinned === 1 });
+const mapFuel = (r: FuelRow): FuelLog => ({ ...r, filledTank: r.filledTank === 1 });
 
 // Vehicles -------------------------------------------------------------------
 
@@ -40,24 +44,36 @@ export async function getVehicle(id: string): Promise<Vehicle | null> {
   return (await db.getFirstAsync<Vehicle>('SELECT * FROM vehicles WHERE id = ?', [id])) ?? null;
 }
 
+/** Shared by adding a car and restoring one, so a new column cannot reach only half of them. */
+const INSERT_VEHICLE = `INSERT INTO vehicles
+  (id, make, model, year, nickname, photoUri, plate, vin, currentMileage, createdAt,
+   purchaseDate, engine, gearbox, displacementCc, powerHp, torqueNm, enginePhotoUri, wheelSize)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+const vehicleValues = (v: Vehicle) => [
+  v.id, v.make, v.model, v.year, v.nickname, v.photoUri, v.plate, v.vin, v.currentMileage, v.createdAt,
+  v.purchaseDate, v.engine, v.gearbox, v.displacementCc, v.powerHp, v.torqueNm, v.enginePhotoUri,
+  v.wheelSize,
+];
+
 export async function insertVehicle(v: Vehicle): Promise<void> {
   const db = await getDb();
-  await db.runAsync(
-    `INSERT INTO vehicles (id, make, model, year, nickname, photoUri, plate, vin, currentMileage, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [v.id, v.make, v.model, v.year, v.nickname, v.photoUri, v.plate, v.vin, v.currentMileage, v.createdAt]
-  );
+  await db.runAsync(INSERT_VEHICLE, vehicleValues(v));
 }
 
 export async function updateVehicle(v: Vehicle): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    `UPDATE vehicles SET make = ?, model = ?, year = ?, nickname = ?, photoUri = ?, plate = ?, vin = ?, currentMileage = ? WHERE id = ?`,
-    [v.make, v.model, v.year, v.nickname, v.photoUri, v.plate, v.vin, v.currentMileage, v.id]
+    `UPDATE vehicles SET make = ?, model = ?, year = ?, nickname = ?, photoUri = ?, plate = ?, vin = ?, currentMileage = ?,
+       purchaseDate = ?, engine = ?, gearbox = ?, displacementCc = ?, powerHp = ?, torqueNm = ?, enginePhotoUri = ?, wheelSize = ? WHERE id = ?`,
+    [
+      v.make, v.model, v.year, v.nickname, v.photoUri, v.plate, v.vin, v.currentMileage,
+      v.purchaseDate, v.engine, v.gearbox, v.displacementCc, v.powerHp, v.torqueNm, v.enginePhotoUri, v.wheelSize, v.id,
+    ]
   );
 }
 
-/** SQLite cascades every child row: services, reminders, issues, notes, mileage. */
+/** SQLite cascades every child row: services, reminders, issues, notes, mileage, fuel, fluids. */
 export async function deleteVehicle(id: string): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM vehicles WHERE id = ?', [id]);
@@ -241,9 +257,71 @@ export async function deleteMileageLog(id: string): Promise<void> {
   await db.runAsync('DELETE FROM mileage_logs WHERE id = ?', [id]);
 }
 
+// Fuel logs -----------------------------------------------------------------------
+
+export async function listFuelLogs(): Promise<FuelLog[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<FuelRow>('SELECT * FROM fuel_logs ORDER BY date DESC');
+  return rows.map(mapFuel);
+}
+
+export async function insertFuelLog(l: FuelLog): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT INTO fuel_logs (id, vehicleId, date, mileage, grade, cost, pricePerLiter, filledTank)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [l.id, l.vehicleId, l.date, l.mileage, l.grade, l.cost, l.pricePerLiter, l.filledTank ? 1 : 0]
+  );
+}
+
+export async function updateFuelLog(l: FuelLog): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `UPDATE fuel_logs SET date = ?, mileage = ?, grade = ?, cost = ?, pricePerLiter = ?, filledTank = ? WHERE id = ?`,
+    [l.date, l.mileage, l.grade, l.cost, l.pricePerLiter, l.filledTank ? 1 : 0, l.id]
+  );
+}
+
+export async function deleteFuelLog(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM fuel_logs WHERE id = ?', [id]);
+}
+
+// Fluids --------------------------------------------------------------------------
+
+const INSERT_FLUID = `INSERT INTO fluids (id, vehicleId, type, customLabel, brand, grade, liters, notes)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+
+const fluidValues = (l: Fluid) => [
+  l.id, l.vehicleId, l.type, l.customLabel, l.brand, l.grade, l.liters, l.notes,
+];
+
+export async function listFluids(): Promise<Fluid[]> {
+  const db = await getDb();
+  return db.getAllAsync<Fluid>('SELECT * FROM fluids');
+}
+
+export async function insertFluid(l: Fluid): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(INSERT_FLUID, fluidValues(l));
+}
+
+export async function updateFluid(l: Fluid): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `UPDATE fluids SET type = ?, customLabel = ?, brand = ?, grade = ?, liters = ?, notes = ? WHERE id = ?`,
+    [l.type, l.customLabel, l.brand, l.grade, l.liters, l.notes, l.id]
+  );
+}
+
+export async function deleteFluid(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM fluids WHERE id = ?', [id]);
+}
+
 // Settings and app meta (shared key-value table) --------------------------------
 
-const SETTING_KEYS: (keyof Settings)[] = ['theme', 'unit', 'currency', 'carImageKey', 'language'];
+const SETTING_KEYS: (keyof Settings)[] = ['theme', 'unit', 'currency', 'carImageKey', 'language', 'ownershipUnit'];
 
 export async function readSettings(): Promise<Partial<Settings>> {
   const db = await getDb();
@@ -300,6 +378,8 @@ export interface GarageContents {
   issues: Issue[];
   notes: Note[];
   mileageLogs: MileageLog[];
+  fuelLogs: FuelLog[];
+  fluids: Fluid[];
 }
 
 /**
@@ -330,6 +410,8 @@ export async function replaceGarage(next: GarageContents): Promise<void> {
     // Children first, though the cascade would take them anyway: this reads in
     // the same order as the inserts below, which is the order that matters.
     await txn.execAsync(`
+      DELETE FROM fluids;
+      DELETE FROM fuel_logs;
       DELETE FROM mileage_logs;
       DELETE FROM notes;
       DELETE FROM issues;
@@ -340,11 +422,7 @@ export async function replaceGarage(next: GarageContents): Promise<void> {
     `);
 
     for (const v of next.vehicles) {
-      await txn.runAsync(
-        `INSERT INTO vehicles (id, make, model, year, nickname, photoUri, plate, vin, currentMileage, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [v.id, v.make, v.model, v.year, v.nickname, v.photoUri, v.plate, v.vin, v.currentMileage, v.createdAt]
-      );
+      await txn.runAsync(INSERT_VEHICLE, vehicleValues(v));
     }
     for (const s of owned(next.services)) {
       await txn.runAsync(
@@ -379,5 +457,13 @@ export async function replaceGarage(next: GarageContents): Promise<void> {
         [m.id, m.vehicleId, m.mileage, m.date]
       );
     }
+    for (const l of owned(next.fuelLogs)) {
+      await txn.runAsync(
+        `INSERT INTO fuel_logs (id, vehicleId, date, mileage, grade, cost, pricePerLiter, filledTank)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [l.id, l.vehicleId, l.date, l.mileage, l.grade, l.cost, l.pricePerLiter, l.filledTank ? 1 : 0]
+      );
+    }
+    for (const l of owned(next.fluids)) await txn.runAsync(INSERT_FLUID, fluidValues(l));
   });
 }

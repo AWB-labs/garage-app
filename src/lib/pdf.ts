@@ -4,11 +4,15 @@ import * as Sharing from 'expo-sharing';
 
 import type { Language, TFunction } from '@/i18n';
 import { lightColors } from '@/theme/tokens';
-import { serviceLabel, severityLabel, statusLabel, reminderStateLabel } from './labels';
+import { fuelReadings, litersOf, type FuelReading } from './fuel';
+import { fluidRule, sortFluids } from './fluids';
+import { formatDecimal } from './format';
+import { fluidLabel, gradeLabel, quantityLabel, ruleLabel, serviceLabel, severityLabel, statusLabel, reminderStateLabel } from './labels';
 import { reminderStatus } from './reminders';
 import { costByType, totalSpent } from './stats';
 import type { Formatters } from './useFormat';
-import type { Issue, MileageLog, Note, ReminderRule, ServiceRecord, Vehicle } from './types';
+import { FLUID_TYPES } from './types';
+import type { Fluid, FuelLog, Issue, MileageLog, Note, ReminderRule, ServiceRecord, Vehicle } from './types';
 
 export interface PdfGarage {
   vehicles: Vehicle[];
@@ -17,6 +21,8 @@ export interface PdfGarage {
   issues: Issue[];
   notes: Note[];
   mileageLogs: MileageLog[];
+  fuelLogs: FuelLog[];
+  fluids: Fluid[];
 }
 
 export interface PdfLocale {
@@ -189,6 +195,32 @@ function carSection(vehicle: Vehicle, data: PdfGarage, loc: PdfLocale): string {
     [t('pdf.field.vin'), vehicle.vin ? `<span class="ltr num">${esc(vehicle.vin)}</span>` : DASH],
     [t('pdf.field.added'), `<span class="num">${esc(f.date(vehicle.createdAt))}</span>`],
   ];
+  // Printed only when filled in: a column of empty marks says nothing.
+  const measured = (value: number | null, unit: string): string | null =>
+    value === null ? null : t('myCar.spec.value', { value: formatDecimal(value, 0), unit });
+  const optional: [string, string | null][] = [
+    [t('myCar.details.purchased'), vehicle.purchaseDate ? f.date(vehicle.purchaseDate) : null],
+    [t('myCar.spec.engine'), vehicle.engine],
+    [t('myCar.spec.gearbox'), vehicle.gearbox],
+    [t('myCar.spec.displacement'), measured(vehicle.displacementCc, t('myCar.unit.cc'))],
+    [t('myCar.spec.power'), measured(vehicle.powerHp, t('myCar.unit.hp'))],
+    [t('myCar.spec.torque'), measured(vehicle.torqueNm, t('myCar.unit.nm'))],
+  ];
+  for (const [label, value] of optional) if (value) details.push([label, esc(value)]);
+  if (vehicle.wheelSize) {
+    details.push([t('myCar.spec.wheels'), `<span class="ltr">${esc(vehicle.wheelSize)}</span>`]);
+  }
+
+  const fluids = sortFluids(data.fluids.filter((l) => l.vehicleId === vehicle.id), FLUID_TYPES);
+
+  // Newest first like every other table, but by odometer: consumption reads down
+  // the column in driving order, and two fuel-ups on one day still line up.
+  const fuel = data.fuelLogs
+    .filter((l) => l.vehicleId === vehicle.id)
+    .sort((a, b) => b.mileage - a.mileage);
+  const readings = fuelReadings(fuel);
+  const consumption = (reading: FuelReading | undefined): string =>
+    reading?.kind === 'measured' ? esc(f.per100(reading.litersPer100)) : DASH;
 
   const spend = costByType(services, t);
   const total = totalSpent(services);
@@ -204,6 +236,35 @@ function carSection(vehicle: Vehicle, data: PdfGarage, loc: PdfLocale): string {
       t('pdf.section.details'),
       `<dl>${details.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`
     )}
+
+    ${
+      fluids.length === 0
+        ? ''
+        : section(
+            t('pdf.section.fluids'),
+            table(
+              [
+                t('myCar.fluid.type'),
+                t('myCar.fluid.brand'),
+                t('myCar.fluid.grade'),
+                t('myCar.fluid.quantity'),
+                t('pdf.col.every'),
+                t('pdf.col.notes'),
+              ],
+              fluids.map((l) => {
+                const rule = fluidRule(rules, l);
+                return [
+                  esc(fluidLabel(t, l)),
+                  esc(l.brand) || DASH,
+                  l.grade ? `<span class="ltr">${esc(l.grade)}</span>` : DASH,
+                  l.liters === null ? DASH : `<span class="num">${esc(quantityLabel(t, l.liters))}</span>`,
+                  esc(rule ? ruleLabel(t, f, rule) : null) || DASH,
+                  escMultiline(l.notes) || DASH,
+                ];
+              })
+            )
+          )
+    }
 
     ${section(
       t('pdf.section.service'),
@@ -230,6 +291,41 @@ function carSection(vehicle: Vehicle, data: PdfGarage, loc: PdfLocale): string {
             ['', '', '', '', t('pdf.total'), `<span class="num">${esc(f.money(total))}</span>`]
           )
     )}
+
+    ${
+      fuel.length === 0
+        ? ''
+        : section(
+            t('pdf.section.fuel'),
+            table(
+              [
+                t('pdf.col.date'),
+                t('pdf.col.mileage'),
+                t('pdf.col.fuel'),
+                t('pdf.col.price'),
+                t('pdf.col.consumption'),
+                t('pdf.col.paid'),
+              ],
+              fuel.map((l) => [
+                `<span class="num">${esc(f.date(l.date))}</span>`,
+                `<span class="num">${esc(f.mileage(l.mileage))}</span>`,
+                `<span class="num">${esc(`${f.liters(litersOf(l))} · ${gradeLabel(t, l.grade)}`)}</span>`,
+                `<span class="num">${esc(f.price(l.pricePerLiter))}</span>`,
+                `<span class="num">${consumption(readings.get(l.id))}</span>`,
+                `<span class="num">${esc(f.money(l.cost))}</span>`,
+              ]),
+              [5],
+              [
+                '',
+                '',
+                '',
+                '',
+                t('pdf.total'),
+                `<span class="num">${esc(f.money(fuel.reduce((sum, l) => sum + l.cost, 0)))}</span>`,
+              ]
+            )
+          )
+    }
 
     ${section(
       t('pdf.section.reminders'),
@@ -336,6 +432,7 @@ export function buildGarageHtml(data: PdfGarage, loc: PdfLocale): string {
   const { t, f, language } = loc;
   const isRTL = language === 'ar';
   const totalSpend = totalSpent(data.services);
+  const fuelSpend = data.fuelLogs.reduce((sum, l) => sum + l.cost, 0);
 
   const body =
     data.vehicles.length === 0
@@ -360,6 +457,7 @@ export function buildGarageHtml(data: PdfGarage, loc: PdfLocale): string {
         t('pdf.summary.cars', { count: data.vehicles.length }),
         t('pdf.summary.services', { count: data.services.length }),
         t('pdf.summary.spend', { amount: f.money(totalSpend) }),
+        ...(fuelSpend > 0 ? [t('pdf.summary.fuel', { amount: f.money(fuelSpend) })] : []),
       ].join(' · ')
     )}</p>
   </div>
@@ -392,7 +490,7 @@ export async function exportGaragePdf(data: PdfGarage, loc: PdfLocale): Promise<
   try {
     if (named.exists) named.delete();
     const printed = new File(uri);
-    printed.move(named);
+    printed.moveSync(named);
     target = named.uri;
   } catch {
     // A rename is a nicety. If it fails, share the file we actually have.

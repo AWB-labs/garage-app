@@ -4,6 +4,10 @@ import * as Sharing from 'expo-sharing';
 import type { GarageContents } from '@/db/dao';
 import { t } from '@/i18n';
 import type {
+  Fluid,
+  FluidType,
+  FuelGrade,
+  FuelLog,
   Issue,
   IssueSeverity,
   IssueStatus,
@@ -15,7 +19,7 @@ import type {
   Settings,
   Vehicle,
 } from './types';
-import { ISSUE_SEVERITIES, ISSUE_STATUSES, SERVICE_TYPES } from './types';
+import { FLUID_TYPES, FUEL_GRADES, ISSUE_SEVERITIES, ISSUE_STATUSES, SERVICE_TYPES } from './types';
 import { photoName, photosDirectory, readPhoto, writePhoto } from './photos';
 
 /**
@@ -131,7 +135,7 @@ async function forEachLine(
     let pending = '';
     let skipping = false;
     for (;;) {
-      const bytes = handle.readBytes(CHUNK);
+      const bytes = handle.readBytesSync(CHUNK);
       if (bytes.length === 0) break;
       let start = 0;
       for (let i = 0; i < bytes.length; i += 1) {
@@ -203,6 +207,15 @@ function asVehicle(r: Record<string, unknown>): Vehicle | null {
     vin: str(r.vin),
     currentMileage: Math.max(0, Math.round(num(r.currentMileage) ?? 0)),
     createdAt: str(r.createdAt) ?? new Date().toISOString(),
+    // Absent from every backup written before My car, which reads as not set.
+    purchaseDate: str(r.purchaseDate),
+    engine: str(r.engine),
+    gearbox: str(r.gearbox),
+    displacementCc: num(r.displacementCc),
+    powerHp: num(r.powerHp),
+    torqueNm: num(r.torqueNm),
+    wheelSize: str(r.wheelSize),
+    enginePhotoUri: str(r.enginePhotoUri),
   };
 }
 
@@ -286,6 +299,49 @@ function asMileage(r: Record<string, unknown>): MileageLog | null {
   return { id, vehicleId, mileage: Math.max(0, Math.round(num(r.mileage) ?? 0)), date };
 }
 
+/**
+ * A fuel-up without a price or an amount has no litres in it and is dropped
+ * like any other unreadable row. An unknown grade is not: dropping the row
+ * would silently take its fuel out of the next full tank and report a
+ * consumption the car never had, so it lands on the common grade instead.
+ */
+function asFuel(r: Record<string, unknown>): FuelLog | null {
+  const id = str(r.id);
+  const vehicleId = str(r.vehicleId);
+  const date = str(r.date);
+  const cost = num(r.cost);
+  const pricePerLiter = num(r.pricePerLiter);
+  if (!id || !vehicleId || !date) return null;
+  if (cost === null || cost <= 0 || pricePerLiter === null || pricePerLiter <= 0) return null;
+  return {
+    id,
+    vehicleId,
+    date,
+    mileage: Math.max(0, Math.round(num(r.mileage) ?? 0)),
+    grade: oneOf<FuelGrade>(r.grade, FUEL_GRADES) ?? '92',
+    cost,
+    pricePerLiter,
+    filledTank: bool(r.filledTank),
+  };
+}
+
+function asFluid(r: Record<string, unknown>): Fluid | null {
+  const id = str(r.id);
+  const vehicleId = str(r.vehicleId);
+  const type = oneOf<FluidType>(r.type, FLUID_TYPES);
+  if (!id || !vehicleId || !type) return null;
+  return {
+    id,
+    vehicleId,
+    type,
+    customLabel: str(r.customLabel),
+    brand: str(r.brand),
+    grade: str(r.grade),
+    liters: num(r.liters),
+    notes: str(r.notes),
+  };
+}
+
 function asSettings(r: unknown): Partial<Settings> | null {
   if (!r || typeof r !== 'object') return null;
   const v = r as Record<string, unknown>;
@@ -300,6 +356,8 @@ function asSettings(r: unknown): Partial<Settings> | null {
   if (carImageKey !== null) out.carImageKey = carImageKey;
   const language = oneOf(v.language, ['system', 'en', 'ar'] as const);
   if (language) out.language = language;
+  const ownershipUnit = oneOf(v.ownershipUnit, ['years', 'days'] as const);
+  if (ownershipUnit) out.ownershipUnit = ownershipUnit;
   return out;
 }
 
@@ -320,7 +378,10 @@ function referencedPhotos(data: GarageContents): string[] {
     const name = photoName(stored);
     if (name) names.add(name);
   };
-  for (const v of data.vehicles) add(v.photoUri);
+  for (const v of data.vehicles) {
+    add(v.photoUri);
+    add(v.enginePhotoUri);
+  }
   for (const s of data.services) for (const u of s.photoUris) add(u);
   for (const i of data.issues) for (const u of i.photoUris) add(u);
   return [...names];
@@ -339,7 +400,10 @@ export async function exportBackup(data: BackupSource, onProgress?: BackupProgre
   const photos = referencedPhotos(data);
   const handle = file.open();
   try {
-    const put = (text: string) => handle.writeBytes(encodeAscii(text));
+    // The sync pair, on purpose. The plain names are async and a handle does not
+    // promise to run them in the order they were called, which here would be
+    // the order of the lines in the file.
+    const put = (text: string) => handle.writeBytesSync(encodeAscii(text));
     const record = (value: unknown) => put(`${asciiJson(value)},\n`);
 
     put('[\n');
@@ -355,6 +419,8 @@ export async function exportBackup(data: BackupSource, onProgress?: BackupProgre
         issues: data.issues.length,
         notes: data.notes.length,
         mileageLogs: data.mileageLogs.length,
+        fuelLogs: data.fuelLogs.length,
+        fluids: data.fluids.length,
         photos: photos.length,
       },
     });
@@ -365,6 +431,8 @@ export async function exportBackup(data: BackupSource, onProgress?: BackupProgre
     for (const i of data.issues) record({ kind: 'issue', value: i });
     for (const n of data.notes) record({ kind: 'note', value: n });
     for (const m of data.mileageLogs) record({ kind: 'mileage', value: m });
+    for (const l of data.fuelLogs) record({ kind: 'fuel', value: l });
+    for (const l of data.fluids) record({ kind: 'fluid', value: l });
 
     let written = 0;
     for (const name of photos) {
@@ -398,7 +466,7 @@ export async function exportBackup(data: BackupSource, onProgress?: BackupProgre
 export interface BackupSummary {
   exportedAt: string | null;
   vehicles: number;
-  /** Services, reminders, issues, notes and mileage readings together. */
+  /** Services, reminders, issues, notes, mileage readings, fuel-ups and fluids together. */
   records: number;
   photos: number;
   /** Written by a Garage that still had accounts. No photos travel in one. */
@@ -426,6 +494,8 @@ const emptyContents = (): GarageContents => ({
   issues: [],
   notes: [],
   mileageLogs: [],
+  fuelLogs: [],
+  fluids: [],
 });
 
 /**
@@ -449,6 +519,8 @@ function pruneOrphans(contents: GarageContents): GarageContents {
     issues: owned(contents.issues),
     notes: owned(contents.notes),
     mileageLogs: owned(contents.mileageLogs),
+    fuelLogs: owned(contents.fuelLogs),
+    fluids: owned(contents.fluids),
   };
 }
 
@@ -466,7 +538,9 @@ function summarize(
       contents.reminders.length +
       contents.issues.length +
       contents.notes.length +
-      contents.mileageLogs.length,
+      contents.mileageLogs.length +
+      contents.fuelLogs.length +
+      contents.fluids.length,
     photos,
     legacy,
   };
@@ -506,6 +580,9 @@ function readLegacy(text: string): Backup {
     issues: list('issues').map(asIssue).filter((i): i is Issue => i !== null),
     notes: list('notes').map(asNote).filter((n): n is Note => n !== null),
     mileageLogs: list('mileageLogs').map(asMileage).filter((m): m is MileageLog => m !== null),
+    // That build predates fuel and fluids, so there is nothing to look for.
+    fuelLogs: [],
+    fluids: [],
   });
   if (contents.vehicles.length === 0) throw new BackupError('empty');
 
@@ -527,7 +604,7 @@ export async function inspectBackup(file: File): Promise<Backup> {
   const head = file.open();
   let opener = '';
   try {
-    const bytes = head.readBytes(64);
+    const bytes = head.readBytesSync(64);
     opener = decodeAscii(bytes, 0, bytes.length).trim().charAt(0);
   } finally {
     head.close();
@@ -591,6 +668,16 @@ export async function inspectBackup(file: File): Promise<Backup> {
         case 'mileage': {
           const m = asMileage(value);
           if (m) contents.mileageLogs.push(m);
+          break;
+        }
+        case 'fuel': {
+          const l = asFuel(value);
+          if (l) contents.fuelLogs.push(l);
+          break;
+        }
+        case 'fluid': {
+          const l = asFluid(value);
+          if (l) contents.fluids.push(l);
           break;
         }
         case 'end':
@@ -665,6 +752,7 @@ function withOnlyPresentPhotos(contents: GarageContents, present: Set<string>): 
     vehicles: contents.vehicles.map((v) => ({
       ...v,
       photoUri: v.photoUri && keep(v.photoUri) ? v.photoUri : null,
+      enginePhotoUri: v.enginePhotoUri && keep(v.enginePhotoUri) ? v.enginePhotoUri : null,
     })),
     services: contents.services.map((s) => ({ ...s, photoUris: s.photoUris.filter(keep) })),
     issues: contents.issues.map((i) => ({ ...i, photoUris: i.photoUris.filter(keep) })),
@@ -716,16 +804,7 @@ export function sweepPhotos(contents: GarageContents): void {
 
 /** Opens the system file picker, filtered to JSON. Null when it is dismissed. */
 export async function pickBackup(): Promise<File | null> {
-  try {
-    const picked = await File.pickFileAsync(undefined, 'application/json');
-    const first = Array.isArray(picked) ? picked[0] : picked;
-    // The static is declared on the native base class and hands back its type,
-    // which has none of the helpers below. Rebuilding from the uri is the
-    // cheapest way to get the real one, and the file it names is already a
-    // copy: iOS picks `asCopy`.
-    return first ? new File(first.uri) : null;
-  } catch {
-    // Dismissing the picker rejects rather than resolving to nothing.
-    return null;
-  }
+  // On iOS the file this names is already a temporary copy.
+  const picked = await File.pickFileAsync({ mimeTypes: 'application/json' });
+  return picked.canceled ? null : picked.result;
 }

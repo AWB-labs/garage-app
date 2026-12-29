@@ -2,8 +2,10 @@ import { backup } from './backup';
 import { common } from './common';
 import { dashboard } from './dashboard';
 import { domain } from './domain';
+import { fuel } from './fuel';
 import { garage } from './garage';
 import { issues } from './issues';
+import { myCar } from './myCar';
 import { nav } from './nav';
 import { notes } from './notes';
 import { pdf } from './pdf';
@@ -34,6 +36,8 @@ export const en = {
   ...dashboard.en,
   ...timeline.en,
   ...service.en,
+  ...fuel.en,
+  ...myCar.en,
   ...issues.en,
   ...notes.en,
   ...stats.en,
@@ -51,6 +55,8 @@ export const ar = {
   ...dashboard.ar,
   ...timeline.ar,
   ...service.ar,
+  ...fuel.ar,
+  ...myCar.ar,
   ...issues.ar,
   ...notes.ar,
   ...stats.ar,

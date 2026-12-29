@@ -1,5 +1,5 @@
 import React from 'react';
-import { BackHandler, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -32,7 +32,7 @@ export interface RadialFabProps {
 }
 
 /**
- * Signature moment 7: the quick-action lamp. A 56pt amber FAB that blooms four
+ * Signature moment 7: the quick-action lamp. A 56pt amber FAB that blooms five
  * actions upward on staggered springs, each flying out of the lamp and settling
  * onto its own row.
  *
@@ -54,11 +54,12 @@ const ROW_GAP = space.md;
 const ROW_PITCH = ACTION_SIZE + ROW_GAP;
 
 /**
- * Narrowed to the four keys this component actually uses, rather than the whole
+ * Narrowed to the five keys this component actually uses, rather than the whole
  * StringKey union: `t` derives its parameter list from the key, and a wide union
  * would make every one of these labels look like it takes placeholders.
  */
 type QuickActionKey =
+  | 'dashboard.action.logFuel'
   | 'dashboard.action.logService'
   | 'dashboard.action.updateMileage'
   | 'dashboard.action.reportIssue'
@@ -70,8 +71,9 @@ interface QuickAction {
   sheet: (vehicleId: string) => SheetRequest;
 }
 
-/** Nearest the lamp first: the actions rise in this order. */
+/** Nearest the lamp first: the actions rise in this order, most often used at the thumb. */
 const ACTIONS: QuickAction[] = [
+  { icon: 'fuel', label: 'dashboard.action.logFuel', sheet: (vehicleId) => ({ kind: 'logFuel', vehicleId }) },
   { icon: 'wrench', label: 'dashboard.action.logService', sheet: (vehicleId) => ({ kind: 'logService', vehicleId }) },
   { icon: 'odometer', label: 'dashboard.action.updateMileage', sheet: (vehicleId) => ({ kind: 'updateMileage', vehicleId }) },
   { icon: 'alert', label: 'dashboard.action.reportIssue', sheet: (vehicleId) => ({ kind: 'reportIssue', vehicleId }) },
@@ -237,7 +239,7 @@ export function RadialFab({ vehicleId }: RadialFabProps) {
   const openSheet = useSheetsStore((s) => s.open);
   const { width: windowWidth } = useWindowDimensions();
 
-  const fabRef = React.useRef<View>(null);
+  const fabRef = React.useRef<ViewInstance>(null);
   const [anchor, setAnchor] = React.useState<{ x: number; y: number } | null>(null);
   const progress = useSharedValue(0);
   const mounted = anchor != null;

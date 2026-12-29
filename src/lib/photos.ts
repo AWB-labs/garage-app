@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
 
 import { newId } from './id';
 
@@ -42,7 +43,9 @@ export function persistPhoto(tempUri: string): string {
     const source = new File(tempUri);
     const ext = tempUri.split('.').pop()?.toLowerCase() ?? 'jpg';
     const target = new File(photosDirectory(), `${newId()}.${ext.length <= 5 ? ext : 'jpg'}`);
-    source.copy(target);
+    // copySync, not copy: the plain name returns a promise since SDK 56, and an
+    // unawaited one hands back a name for a file that may never arrive.
+    source.copySync(target);
     return target.name;
   } catch {
     // Keep the original reference rather than losing the attachment outright.
@@ -52,12 +55,35 @@ export function persistPhoto(tempUri: string): string {
   }
 }
 
+/**
+ * Opens the photo library and keeps the picture that comes back. Null when it
+ * is dismissed.
+ *
+ * No crop step. On iOS it is a fixed square, which cuts the ends off a car, and
+ * it is offered whether or not anybody wants it. Under full quality a HEIC
+ * becomes a JPEG any phone can open, and a PNG stays one, transparency intact.
+ */
+export async function pickPhoto(): Promise<string | null> {
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.8 });
+  const asset = result.assets?.[0];
+  return asset ? persistPhoto(asset.uri) : null;
+}
+
+/**
+ * A subject cut out of its background, or a studio render: drawn whole, straight
+ * onto the page. Anything else is a photograph and fills a frame. PNG is the
+ * tell, because it is the only format either of them arrives in.
+ */
+export function isCutout(stored: string): boolean {
+  return /\.png$/i.test(stored) || /^https?:\/\//i.test(stored);
+}
+
 /** Writes a photo carried in a backup, under the name its rows already use. */
 export function writePhoto(name: string, base64: string): void {
   const file = new File(photosDirectory(), name);
   if (file.exists) file.delete();
   file.create();
-  file.write(base64, { encoding: 'base64' });
+  file.writeSync(base64, { encoding: 'base64' });
 }
 
 /** Reads one of this app's photos back as base64, or null if it is gone. */

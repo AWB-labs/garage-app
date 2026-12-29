@@ -4,6 +4,7 @@ import { ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { CarHeader } from '@/components/CarHeader';
+import { useTabBarClearance } from '@/components/CarTabBar';
 import { SpendChart } from '@/components/signature/SpendChart';
 import {
   AppText,
@@ -11,27 +12,16 @@ import {
   Icon,
   Screen,
   SectionHeader,
-  type IconName,
+  SERVICE_ICONS,
 } from '@/components/ui';
 import { useDateLocale, useT } from '@/i18n';
 import { currencyLabel } from '@/lib/format';
 import { costByType, servicesPerYear, spendByMonth, totalSpent } from '@/lib/stats';
-import type { ServiceType } from '@/lib/types';
 import { useFormat } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
 import { useSheetsStore } from '@/stores/sheets';
 import { fonts, radius, space, springs, useMotion, useTheme } from '@/theme';
-
-const TYPE_ICONS: Record<ServiceType, IconName> = {
-  oil: 'oil',
-  tires: 'tire',
-  brakes: 'brake',
-  filters: 'filter',
-  battery: 'battery',
-  inspection: 'inspection',
-  custom: 'wrench',
-};
 
 /** Display-size hero numeral: numL is too small for the one oversized number this screen is built around. */
 const HERO_SIZE = 48;
@@ -46,6 +36,7 @@ export default function StatsScreen() {
   const t = useT();
   const f = useFormat();
   const locale = useDateLocale();
+  const barClearance = useTabBarClearance();
 
   const history = React.useMemo(() => services.filter((s) => s.vehicleId === id), [services, id]);
   const months = React.useMemo(() => spendByMonth(history, locale), [history, locale]);
@@ -88,7 +79,7 @@ export default function StatsScreen() {
       <CarHeader vehicle={vehicle} />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: space.xl4 }}
+        contentContainerStyle={{ paddingBottom: barClearance + space.xl2 }}
       >
         <SectionHeader overline={t('stats.overline')} title={t('stats.title')} />
         {count === 0 ? (
@@ -153,7 +144,7 @@ export default function StatsScreen() {
                       })}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-                        <Icon name={TYPE_ICONS[entry.type]} size={16} color={colors.textSecondary} />
+                        <Icon name={SERVICE_ICONS[entry.type]} size={16} color={colors.textSecondary} />
                         <AppText variant="smallMedium" numberOfLines={1} style={{ flexShrink: 1 }}>
                           {entry.label}
                         </AppText>

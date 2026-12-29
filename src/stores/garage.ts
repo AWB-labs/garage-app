@@ -2,8 +2,12 @@ import { create } from 'zustand';
 
 import * as dao from '@/db/dao';
 import { sweepPhotos, type StagedBackup } from '@/lib/backup';
+import { fluidRule } from '@/lib/fluids';
 import { newId } from '@/lib/id';
 import type {
+  Fluid,
+  FuelGrade,
+  FuelLog,
   Issue,
   IssueSeverity,
   MileageLog,
@@ -13,6 +17,7 @@ import type {
   ServiceType,
   Vehicle,
 } from '@/lib/types';
+import { EMPTY_DETAILS } from '@/lib/types';
 import { useSettingsStore } from './settings';
 
 export interface VehicleInput {
@@ -58,6 +63,21 @@ export interface IssueInput {
   photoUris: string[];
 }
 
+export interface FuelInput {
+  vehicleId: string;
+  date: string;
+  mileage: number;
+  grade: FuelGrade;
+  cost: number;
+  pricePerLiter: number;
+  filledTank: boolean;
+}
+
+/** A fluid as the sheet hands it over. No id on a new one. */
+export type FluidInput = Omit<Fluid, 'id'> & { id?: string };
+
+export type RuleInterval = Pick<ReminderRule, 'mileageInterval' | 'timeIntervalDays'>;
+
 interface GarageState {
   hydrated: boolean;
   vehicles: Vehicle[];
@@ -67,6 +87,8 @@ interface GarageState {
   issues: Issue[];
   notes: Note[];
   mileageLogs: MileageLog[];
+  fuelLogs: FuelLog[];
+  fluids: Fluid[];
 
   hydrate: () => Promise<void>;
   /** Re-reads SQLite after something outside the store changed it. */
@@ -101,6 +123,18 @@ interface GarageState {
   deleteNote: (id: string) => Promise<void>;
 
   logMileage: (vehicleId: string, mileage: number, date?: string) => Promise<void>;
+
+  logFuel: (input: FuelInput) => Promise<FuelLog>;
+  updateFuel: (log: FuelLog) => Promise<void>;
+  deleteFuel: (id: string) => Promise<void>;
+
+  /**
+   * Saves a fluid and the rule for changing it. The rule lives as a reminder:
+   * created, updated or removed to match `every`, so Service nags about it.
+   */
+  saveFluid: (input: FluidInput, every: RuleInterval) => Promise<void>;
+  /** Removes the fluid only. Its reminder stays, and shows among the rules. */
+  deleteFluid: (id: string) => Promise<void>;
 }
 
 /**
@@ -145,8 +179,18 @@ export const useGarageStore = create<GarageState>((set, get) => {
         issues: s.issues.filter((r) => r.vehicleId !== id),
         notes: s.notes.filter((r) => r.vehicleId !== id),
         mileageLogs: s.mileageLogs.filter((r) => r.vehicleId !== id),
+        fuelLogs: s.fuelLogs.filter((r) => r.vehicleId !== id),
+        fluids: s.fluids.filter((r) => r.vehicleId !== id),
       };
     });
+  };
+
+  /** The odometer can only move forward, whatever kind of record read it. */
+  const advanceOdometer = async (vehicleId: string, mileage: number): Promise<void> => {
+    const vehicle = get().vehicles.find((v) => v.id === vehicleId);
+    if (vehicle && mileage > vehicle.currentMileage) {
+      await get().updateVehicle({ ...vehicle, currentMileage: mileage });
+    }
   };
 
   /**
@@ -194,13 +238,15 @@ export const useGarageStore = create<GarageState>((set, get) => {
     issues: [],
     notes: [],
     mileageLogs: [],
+    fuelLogs: [],
+    fluids: [],
 
     hydrate: async () => {
       // Nothing is ever seeded: a garage starts empty and the first car is the
       // one the person adds. Phones that ran the old build still hold the demo
       // BMW, so it is dropped here, once, before anything reads the tables.
       await dropDemoVehicle();
-      const [vehicles, services, reminders, issues, notes, mileageLogs, storedActive] =
+      const [vehicles, services, reminders, issues, notes, mileageLogs, fuelLogs, fluids, storedActive] =
         await Promise.all([
           dao.listVehicles(),
           dao.listServices(),
@@ -208,6 +254,8 @@ export const useGarageStore = create<GarageState>((set, get) => {
           dao.listIssues(),
           dao.listNotes(),
           dao.listMileageLogs(),
+          dao.listFuelLogs(),
+          dao.listFluids(),
           dao.getMeta('activeVehicleId'),
         ]);
       const activeVehicleId =
@@ -222,18 +270,22 @@ export const useGarageStore = create<GarageState>((set, get) => {
         issues,
         notes,
         mileageLogs,
+        fuelLogs,
+        fluids,
         activeVehicleId,
       });
     },
 
     reloadFromDb: async () => {
-      const [vehicles, services, reminders, issues, notes, mileageLogs] = await Promise.all([
+      const [vehicles, services, reminders, issues, notes, mileageLogs, fuelLogs, fluids] = await Promise.all([
         dao.listVehicles(),
         dao.listServices(),
         dao.listReminders(),
         dao.listIssues(),
         dao.listNotes(),
         dao.listMileageLogs(),
+        dao.listFuelLogs(),
+        dao.listFluids(),
       ]);
       set((s) => {
         // A restore can take the active car away: the backup need not contain
@@ -243,7 +295,17 @@ export const useGarageStore = create<GarageState>((set, get) => {
             ? s.activeVehicleId
             : (vehicles[0]?.id ?? null);
         if (active !== s.activeVehicleId) void dao.setMeta('activeVehicleId', active);
-        return { vehicles, services, reminders, issues, notes, mileageLogs, activeVehicleId: active };
+        return {
+          vehicles,
+          services,
+          reminders,
+          issues,
+          notes,
+          mileageLogs,
+          fuelLogs,
+          fluids,
+          activeVehicleId: active,
+        };
       });
     },
 
@@ -265,6 +327,7 @@ export const useGarageStore = create<GarageState>((set, get) => {
 
     addVehicle: async (input) => {
       const vehicle: Vehicle = {
+        ...EMPTY_DETAILS,
         ...input,
         id: newId(),
         createdAt: new Date().toISOString(),
@@ -298,11 +361,7 @@ export const useGarageStore = create<GarageState>((set, get) => {
 
       await reanchorReminders(service.vehicleId);
 
-      // Odometer can only move forward.
-      const vehicle = get().vehicles.find((v) => v.id === service.vehicleId);
-      if (vehicle && service.mileage > vehicle.currentMileage) {
-        await get().updateVehicle({ ...vehicle, currentMileage: service.mileage });
-      }
+      await advanceOdometer(service.vehicleId, service.mileage);
 
       if (resolvesIssueId) {
         await get().resolveIssue(resolvesIssueId, service.id);
@@ -338,6 +397,9 @@ export const useGarageStore = create<GarageState>((set, get) => {
       const rule: ReminderRule = { ...input, id: newId() };
       await dao.insertReminder(rule);
       set((s) => ({ reminders: [...s.reminders, rule] }));
+      // The sheet stamps "now" for work with no record behind it. When there is a
+      // record, the rule counts from that instead, which is what the sheet says.
+      await reanchorReminders(rule.vehicleId);
       return rule;
     },
 
@@ -433,10 +495,60 @@ export const useGarageStore = create<GarageState>((set, get) => {
       };
       await dao.insertMileageLog(log);
       set((s) => ({ mileageLogs: [log, ...s.mileageLogs] }));
-      const vehicle = get().vehicles.find((v) => v.id === vehicleId);
-      if (vehicle && mileage > vehicle.currentMileage) {
-        await get().updateVehicle({ ...vehicle, currentMileage: mileage });
+      await advanceOdometer(vehicleId, mileage);
+    },
+
+    // Consumption is never stored: src/lib/fuel.ts derives it from the whole
+    // log on read, so back-dating, editing or deleting a fuel-up re-derives
+    // every reading that depended on it without anything here having to know.
+    logFuel: async (input) => {
+      const log: FuelLog = { ...input, id: newId() };
+      await dao.insertFuelLog(log);
+      set((s) => ({ fuelLogs: [log, ...s.fuelLogs] }));
+      await advanceOdometer(log.vehicleId, log.mileage);
+      return log;
+    },
+
+    updateFuel: async (log) => {
+      await dao.updateFuelLog(log);
+      set((s) => ({ fuelLogs: s.fuelLogs.map((l) => (l.id === log.id ? log : l)) }));
+      await advanceOdometer(log.vehicleId, log.mileage);
+    },
+
+    deleteFuel: async (id) => {
+      await dao.deleteFuelLog(id);
+      set((s) => ({ fuelLogs: s.fuelLogs.filter((l) => l.id !== id) }));
+    },
+
+    saveFluid: async (input, every) => {
+      // The rule goes first. It is found by type rather than created blindly, so
+      // a save that fails after it and is tried again updates the same rule,
+      // where the other order would leave the fluid in twice.
+      const rule = fluidRule(get().reminders, input);
+      const wanted = every.mileageInterval !== null || every.timeIntervalDays !== null;
+      if (rule && wanted) await get().updateReminder({ ...rule, ...every });
+      else if (rule) await get().deleteReminder(rule.id);
+      else if (wanted) {
+        const vehicle = get().vehicles.find((v) => v.id === input.vehicleId);
+        await get().addReminder({
+          vehicleId: input.vehicleId,
+          serviceType: input.type,
+          customLabel: input.customLabel,
+          ...every,
+          lastDoneMileage: vehicle?.currentMileage ?? null,
+          lastDoneDate: new Date().toISOString(),
+        });
       }
+
+      const fluid: Fluid = { ...input, id: input.id ?? newId() };
+      if (input.id) await dao.updateFluid(fluid);
+      else await dao.insertFluid(fluid);
+      set((s) => ({ fluids: [...s.fluids.filter((l) => l.id !== fluid.id), fluid] }));
+    },
+
+    deleteFluid: async (id) => {
+      await dao.deleteFluid(id);
+      set((s) => ({ fluids: s.fluids.filter((l) => l.id !== id) }));
     },
   };
 });

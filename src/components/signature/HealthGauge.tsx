@@ -63,8 +63,8 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
 
   const dial = React.useMemo(() => {
     const { outerR, cx, cy, arcR } = geom;
-    const minor = Skia.Path.Make();
-    const major = Skia.Path.Make();
+    const minor = Skia.PathBuilder.Make();
+    const major = Skia.PathBuilder.Make();
     // 48 intervals: 8 major divisions, 40 minor ticks between them.
     for (let i = 0; i <= 48; i++) {
       const isMajor = i % 6 === 0;
@@ -75,15 +75,20 @@ export function HealthGauge({ score, deductions, width }: HealthGaugeProps) {
       path.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
     }
     const rRed = outerR - space.xs;
-    const redline = Skia.Path.Make();
+    const redline = Skia.PathBuilder.Make();
     redline.addArc(
       { x: cx - rRed, y: cy - rRed, width: rRed * 2, height: rRed * 2 },
       START_DEG,
       SWEEP_DEG * REDLINE_FRACTION
     );
-    const arc = Skia.Path.Make();
+    const arc = Skia.PathBuilder.Make();
     arc.addArc({ x: cx - arcR, y: cy - arcR, width: arcR * 2, height: arcR * 2 }, START_DEG, SWEEP_DEG);
-    return { minor, major, redline, arc };
+    return {
+      minor: minor.build(),
+      major: major.build(),
+      redline: redline.build(),
+      arc: arc.build(),
+    };
   }, [geom]);
 
   // The needle springs in on mount and re-springs on every score change.

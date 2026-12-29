@@ -1,8 +1,8 @@
 import { defineStrings } from '../define';
 
 /**
- * The six section names in the car tab bar, plus the screen titles that name
- * them elsewhere. "Service" is صيانة in Arabic: see the note in domain.ts for
+ * The six section names in the car tab bar, plus Service, which is a section
+ * without a tab: it opens from the dashboard. "Service" is صيانة in Arabic: see the note in domain.ts for
  * why that is the vocabulary rule being followed rather than broken.
  *
  * The chrome above the sections lives here too. It is navigation, not content:
@@ -13,6 +13,7 @@ export const nav = defineStrings({
   en: {
     'nav.dashboard': 'Dashboard',
     'nav.timeline': 'Timeline',
+    'nav.fuel': 'Fuel',
     'nav.service': 'Service',
     'nav.issues': 'Issues',
     'nav.notes': 'Notes',
@@ -24,6 +25,7 @@ export const nav = defineStrings({
   ar: {
     'nav.dashboard': 'لوحة القيادة',
     'nav.timeline': 'السجل الزمني',
+    'nav.fuel': 'الوقود',
     'nav.service': 'الصيانة',
     'nav.issues': 'المشاكل',
     'nav.notes': 'الملاحظات',

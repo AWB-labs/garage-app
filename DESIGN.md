@@ -11,7 +11,7 @@ This file is the source of truth. All values live in `src/theme/tokens.ts`. No h
 | Token | Hex | Role |
 |---|---|---|
 | `void` | `#0D0C0A` | App background, content on accent fills |
-| `carbon` | `#16140F` | Base surface, tab bar, sheets |
+| `carbon` | `#16140F` | Base surface, sheets |
 | `graphite` | `#201C15` | Raised cards, inputs |
 | `hairline` | `#332D22` | Decorative separators only |
 | `strokeInteractive` | `#7A6E58` | Input borders, unselected controls (3.39:1 on graphite) |
@@ -98,6 +98,7 @@ Two things change beyond the family, and both are load bearing:
 - Radii: `xs 8, sm 12, md 16, lg 22, xl 30, pill 999`
 - Touch targets ≥ 44pt always. Radial FAB actions are 56pt with ≥8pt arc clearance.
 - Depth: layered warm surfaces + hairlines + grain, not shadows.
+- **Glass is for floating chrome only**, and today that is one thing: the section bar. Never a card, never a sheet, never two panes stacked. `GlassSurface` picks the material: Apple's Liquid Glass on iOS 26 and up, the system chrome blur on older iOS, a near-solid warm pane on Android. Always tinted with `glassTint`, so it reads as smoked glass in a warm room rather than as system gray, and always told the scheme, because Garage's theme setting is not the phone's.
 
 ## 4. Layout language (editorial rules)
 
@@ -115,7 +116,13 @@ Arabic mirrors the layout. One `direction` style on the root view hands it to Yo
 The design consequence is a single rule: **layout is written in start and end, never in left and right.** Composition that carries reading order mirrors; instruments do not.
 
 - **Mirrors**: the timeline rail (it sits beside the content column), the ignition car and its beam (the light has to run away from the content), the spend chart's month order (time runs start to end), the drawn silhouette, the FAB bloom, the expanding card, and every chevron that points into a detail.
-- **Does not mirror**: the health gauge, the refresh gauge, the severity dial, and the odometer. A gauge is an instrument, its sweep and its redline sector are not language, and numerals run left to right in Arabic too. Only their surrounding boxes move.
+- **Does not mirror**: the health gauge, the fuel gauge, the refresh gauge, the severity dial, and the odometer. A gauge is an instrument, its sweep and its redline sector are not language, and numerals run left to right in Arabic too. Only their surrounding boxes move.
+
+### The section bar
+
+Six sections: Dashboard, Timeline, Fuel, Issues, Notes, Stats. The bar floats 12pt in from the edges and content scrolls underneath it, so every section pads its end by `useTabBarClearance()`. The live section carries an amber lens (`glow`) that slides between fixed cells on two springs: the leading edge leaves first, the trailing edge catches up, and the gap between them is the stretch. It arrives and stops, no overshoot. Labels hold their size and show large on a long press, the way the system bar does.
+
+**Service and My car have no tab.** Six is already the most the bar can label. Both open from one card on the dashboard, both are pushed screens with a back control, and Service also opens from Next up.
 
 ## 5. Iconography (bespoke, no icon libraries)
 
@@ -132,16 +139,20 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 4. **Expanding card**: detail screens are REAL expo-router routes. On press: `measureInWindow` the card, mount a clone in the root portal host, `router.push` with `animation: 'none'`, crossfade the clone out when the detail lays out. BackHandler collapses the clone then `router.back()`. One transition-progress shared value makes it interruptible. Reduce motion: skip the clone, plain fade.
 5. **Sheets**: `@gorhom/bottom-sheet` v5, one `BottomSheetModalProvider` at root, `BottomSheetTextInput` for every input, `keyboardBehavior: 'extend'`, `keyboardBlurBehavior: 'restore'`, `android_keyboardInputMode: 'adjustResize'`, fixed snap points on keyboarded sheets, hardware back dismisses top sheet first.
 6. **Severity gauge**: whole dial face is the pan surface + three ≥44pt tappable detent zones. Detent index latched in a shared value; haptic fires only on detent change. Needle springs to nearest detent on release. Exposed as an adjustable accessibility element (increment/decrement = detents). Gauge blocks the sheet's content-panning gesture.
-7. **Radial FAB**: backdrop dim + 4 bloom actions (56pt, mono-caps labels) rendered in the root portal host as a fullscreen layer (Android clips child touches outside parent bounds). Actions bloom along a tachometer arc with tick marks between them; one open-progress shared value drives staggered springs; tap-dim-to-dismiss.
+7. **Radial FAB**: backdrop dim + 5 bloom actions (56pt, mono-caps labels) rendered in the root portal host as a fullscreen layer (Android clips child touches outside parent bounds). Actions bloom along a tachometer arc with tick marks between them; one open-progress shared value drives staggered springs; tap-dim-to-dismiss.
 8. **Pull-to-refresh**, platform split decided up front: Android uses a tinted `RefreshControl` (amber on graphite). iOS derives pull distance from negative `contentOffset.y` via `useAnimatedScrollHandler` feeding a Skia gauge needle above the header. No extra pan gestures near lists, ever.
 9. **Reward moment**: clearing an overdue service pulses a `phosphor` glow from the row + success haptic; the health gauge needle re-springs to the new score.
 10. **Ignition** (first run, on the empty garage): the drawn car stands left of centre on its odometer tape, and its headlight comes up as the screen arrives. ONE Skia canvas behind the SVG car holds the whole light: a dipped beam (linear gradient wedge from the lamp, landing on the ground line, running off the right edge) and a radial lamp glow. Gradient stops are built with `Skia.Color` from theme hexes, never written as `rgba()` strings, because colour strings reach native unparsed. The lamp radius carries a `bloom` overshoot so the filament swells and settles; opacity cannot, it would clip. A restore in flight lifts the light to 1.3 and back, so waiting reads as the engine being asked for something. It was built for the sign in screen, which no longer exists; the empty garage is the same moment by a different name, and it is the only empty state that gets a drawing instead of a glyph ring. Car geometry is 58% of width, left aligned: centred, the beam has nowhere to go. Light theme halves the intensity, because a glowing headlight on a printed spec sheet is a lie.
+
+11. **Fuel gauge**: the health gauge's grammar on a half circle. 180° sweep, hairline ticks, a thin needle that springs in, the average in the display face under the pivot. Needle and sweep are amber at every reading and never lerp toward `redline`: thirst is a fault in a hatchback and normal in a truck, and the dial does not know which it is looking at. Full scale steps 20, 30, 50 km per liter so the needle is never pinned. Before a second full tank there is no reading, so the needle rests unlit and the copy says what it is waiting for.
+
+12. **My car hero**: the car and its engine side by side in one pool of amber light, a single Skia radial gradient that reaches zero inside its canvas, so it never shows an edge. A cutout stands on the page with no frame around it; a photograph gets rounded corners. With no engine photo its place is a dashed slot, because an empty space there reads as something that failed to load.
 
 ## 7. Motion policy
 
 - All animation on the UI thread (Reanimated worklets, Skia props from shared values). No JS-thread layout animation.
 - Springs for anything touched or interruptible; fixed durations only for fades under 200ms.
-- Standard springs: `snappy {damping 18, stiffness 220}`, `settle {damping 14, stiffness 160}`, `bloom {damping 12, stiffness 180, overshootClamping false}`.
+- Standard springs: `snappy {damping 22, stiffness 190}`, `settle {damping 15, stiffness 100}`, `bloom {damping 15, stiffness 115}`, and `sheet {damping 19, stiffness 110}` for bottom sheets alone. All four are calm: 1.5, 3, 5 and 0% overshoot. A sheet has its own because overshoot grows with distance, and it travels the whole screen.
 - Haptics punctuate meaning: save (`success` notification), destructive confirm (`warning`), detents and pickers (`selection`), odometer settle (single `light` impact). Never on scroll.
 - **Reduce-motion fallback table** (enforced centrally via `useReducedMotion` in `src/theme/motion.ts`):
   - Odometer: set final digits with a single crossfade, no tick haptics
@@ -150,6 +161,8 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
   - Sheets: short non-spring translate
   - Severity gauge: snaps to detents without overshoot (drag itself remains, it is direct manipulation)
   - Radial FAB: actions fade in place
+  - Fuel gauge: final reading at once
+  - Section bar: the lens moves on a short fade-length timing, no stretch
   - Pull-to-refresh: plain tinted RefreshControl on both platforms
   - Expanding card: plain fade push
   - Reward: static phosphor highlight + success haptic
@@ -162,7 +175,9 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 - The section is **Service** ("Log service", "Service history", "Service reminders"). The route may be `/maintenance` but no user-facing string says maintenance.
 - Reminder states: exactly `Upcoming`, `Due soon`, `Overdue`.
 - Issue severities: exactly `Low`, `Medium`, `Critical`. Statuses: `Open`, `Monitoring`, `Fixed`.
-- Actions are verbs: "Log service", "Update mileage", "Report issue", "Add note", "Add car".
+- One visit to the pump is a **fuel-up**, never a fill-up: the sheet asks whether the tank was filled to the top, and a fill-up that did not fill it argues with itself. A tank is **full** or it is not. Distance per liter leads, liters per 100 follows.
+- On My car an interval is a **rule** ("Every 10,000 km or 6 months, whichever comes first"), which is how an owner says it. In Service the same row is a **reminder**. Both show the same state in the same pill. The fluid is **Engine oil**, the job is **Oil change**.
+- Actions are verbs: "Log service", "Log fuel-up", "Update mileage", "Report issue", "Add note", "Add car".
 - Errors say what happened and how to fix it: "Couldn't save. Add a title first."
 - Numerals: mileage always grouped ("48,250 km"), money in the chosen currency ("EGP 1,450").
 - Punctuation: no em or en dashes anywhere (UI copy, docs, code comments). Use commas, colons, periods, middots.
@@ -180,6 +195,8 @@ Two glossary entries look like they break the English rules above and do not:
 - **Service is `الصيانة`.** The English rule exists to keep the clinical word "Maintenance" out of the interface. In Arabic صيانة *is* the everyday word, the one said at the garage counter, while خدمة reads as customer service. Following the rule's letter would break its purpose.
 - **Garage is `الجراج`**, the word people use, not the formal المرآب. The product name stays "Garage" wherever it names the app.
 
+A fuel-up is `تعبئة` and a full tank is `خزان ممتلئ`, never swapped. Grades read `بنزين 92`, the way they are asked for at the pump.
+
 Plurals are the other place Arabic is not English with different words. Every counted string carries all six CLDR forms, because Arabic has a real dual, 3 to 10 takes a different ending from 11 to 99, and zero is phrased as a negation rather than as a count. The dictionary's types require all six.
 
 ## 9. Architecture map
@@ -194,19 +211,21 @@ src/
     car/[id]/_layout.tsx  custom section tab bar
     car/[id]/index.tsx    dashboard
     car/[id]/timeline.tsx
-    car/[id]/maintenance.tsx
+    car/[id]/fuel.tsx
+    car/[id]/maintenance.tsx  Service, pushed from the dashboard, not a tab
+    car/[id]/my-car.tsx       My car, the same
     car/[id]/issues.tsx / issue/[issueId].tsx
     car/[id]/notes.tsx
     car/[id]/stats.tsx
   theme/                  tokens, ThemeProvider, motion, haptics
   db/                     sqlite (async API, WAL, user_version migrations), DAOs
   stores/                 zustand: hydrate once at startup, write-through mutations
-  components/ui/          AppText, Screen, Card, Button, Pill, Icon, Skeleton, EmptyState, SectionHeader, GrainOverlay
-  components/signature/   Odometer, HealthGauge, TimelineRail, SeverityDial, RadialFab, RefreshGauge, ExpandingCard
+  components/ui/          AppText, Screen, Card, Button, Pill, Icon, Skeleton, EmptyState, SectionHeader, GrainOverlay, GlassSurface
+  components/signature/   Odometer, HealthGauge, FuelGauge, TimelineRail, SeverityDial, RadialFab, RefreshGauge, ExpandingCard
   components/sheets/      one sheet per entity, sheet-manager store
-  lib/                    derived logic: reminder status, health score, timeline merge, stats, format, photos, the backup file
+  lib/                    derived logic: reminder status, health score, fuel consumption, timeline merge, stats, format, photos, the backup file
 ```
 
 Data flow: SQLite is the source of truth → zustand hydrates once behind the splash → mutations write through DAOs then update the store in memory. No queries in components or `renderItem`.
 
-**No screen ever awaits the network**, because there is no network: no account, no server, no sync. There are no loading spinners on data. The two places a spinner is honest are writing a backup and restoring one, which read and write real files and say how far along they are rather than spinning in silence.
+**No screen ever awaits the network**: no account, no server, no sync. The update check runs behind the app and never holds up a launch. There are no loading spinners on data. The two places a spinner is honest are writing a backup and restoring one, which read and write real files and say how far along they are rather than spinning in silence.

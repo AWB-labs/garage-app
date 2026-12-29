@@ -1,12 +1,13 @@
-import type { Issue, MileageLog, Note, ServiceRecord } from './types';
+import type { FuelLog, Issue, MileageLog, Note, ServiceRecord } from './types';
 
-export type TimelineEventKind = 'service' | 'issue' | 'note' | 'mileage';
+export type TimelineEventKind = 'service' | 'issue' | 'note' | 'mileage' | 'fuel';
 
 export type TimelineEvent =
   | { id: string; kind: 'service'; date: string; service: ServiceRecord }
   | { id: string; kind: 'issue'; date: string; issue: Issue }
   | { id: string; kind: 'note'; date: string; note: Note }
-  | { id: string; kind: 'mileage'; date: string; mileage: MileageLog };
+  | { id: string; kind: 'mileage'; date: string; mileage: MileageLog }
+  | { id: string; kind: 'fuel'; date: string; fuel: FuelLog };
 
 /** Unified per-car feed, newest first. */
 export function buildTimeline(
@@ -14,7 +15,8 @@ export function buildTimeline(
   services: ServiceRecord[],
   issues: Issue[],
   notes: Note[],
-  mileageLogs: MileageLog[]
+  mileageLogs: MileageLog[],
+  fuelLogs: FuelLog[]
 ): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   for (const s of services) {
@@ -28,6 +30,9 @@ export function buildTimeline(
   }
   for (const m of mileageLogs) {
     if (m.vehicleId === vehicleId) events.push({ id: `mileage-${m.id}`, kind: 'mileage', date: m.date, mileage: m });
+  }
+  for (const l of fuelLogs) {
+    if (l.vehicleId === vehicleId) events.push({ id: `fuel-${l.id}`, kind: 'fuel', date: l.date, fuel: l });
   }
   return events.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }

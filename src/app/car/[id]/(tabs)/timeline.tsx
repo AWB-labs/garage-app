@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { CarHeader } from '@/components/CarHeader';
+import { useTabBarClearance } from '@/components/CarTabBar';
 import { REFRESH_TRIGGER, RefreshGauge } from '@/components/signature/RefreshGauge';
 import { RAIL_GUTTER, TimelineRail } from '@/components/signature/TimelineRail';
 import {
@@ -26,9 +27,11 @@ import {
   type IconName,
 } from '@/components/ui';
 import { useT } from '@/i18n';
-import { serviceLabel, severityLabel, statusLabel } from '@/lib/labels';
+import { litersOf } from '@/lib/fuel';
+import { gradeLabel, serviceLabel, severityLabel, statusLabel } from '@/lib/labels';
 import { buildTimeline, type TimelineEvent } from '@/lib/timeline';
 import type {
+  FuelLog,
   Issue,
   IssueSeverity,
   MileageLog,
@@ -55,8 +58,8 @@ import {
 } from '@/theme';
 
 /**
- * The living event timeline: every service, issue, note, and mileage update
- * on one odometer tape. One Skia canvas draws the rail behind the list; the
+ * The living event timeline: every service, fuel-up, issue, note, and mileage
+ * update on one odometer tape. One Skia canvas draws the rail behind the list; the
  * scroll offset lives in a shared value so the tape and the iOS refresh
  * gauge both run entirely on the UI thread.
  */
@@ -74,7 +77,6 @@ const NODE_SIZE = 28;
 const STAGGER_CAP = 8;
 /** After this window the mount choreography is over; later rows enter plain. */
 const ENTRANCE_WINDOW_MS = staggerStep * 16;
-const LIST_BOTTOM_PAD = space.xl4;
 /**
  * The Skia tape is built in coarse steps and trimmed to the exact content end
  * by the rail's clip, so growing content rebuilds the path a handful of times
@@ -318,6 +320,36 @@ const MileageRow = React.memo(function MileageRow({ log }: { log: MileageLog }) 
   );
 });
 
+const FuelRow = React.memo(function FuelRow({ log }: { log: FuelLog }) {
+  const { colors } = useTheme();
+  const t = useT();
+  const f = useFormat();
+  const openSheet = useSheetsStore((s) => s.open);
+  const liters = f.liters(litersOf(log));
+  const dateText = f.date(log.date);
+  return (
+    <RowShell
+      accessibilityLabel={t('timeline.a11y.fuel', { liters, date: dateText })}
+      onPress={() => openSheet({ kind: 'logFuel', vehicleId: log.vehicleId, log })}
+      node={<Node icon="fuel" tint={colors.textSecondary} ring={colors.hairline} />}
+    >
+      <View
+        style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.md }}
+      >
+        <AppText variant="bodySemi" style={{ flex: 1 }}>
+          {t('fuel.row.title', { liters, grade: gradeLabel(t, log.grade) })}
+        </AppText>
+        <AppText variant="numM" color="textSecondary">
+          {f.money(log.cost)}
+        </AppText>
+      </View>
+      <RowCaption
+        text={t('timeline.row.caption', { date: dateText, mileage: f.mileage(log.mileage) })}
+      />
+    </RowShell>
+  );
+});
+
 const TimelineRow = React.memo(function TimelineRow({
   event,
   vehicleId,
@@ -334,6 +366,8 @@ const TimelineRow = React.memo(function TimelineRow({
       return <NoteRow note={event.note} vehicleId={vehicleId} />;
     case 'mileage':
       return <MileageRow log={event.mileage} />;
+    case 'fuel':
+      return <FuelRow log={event.fuel} />;
   }
 });
 
@@ -343,14 +377,18 @@ export default function TimelineScreen() {
   const issues = useGarageStore((s) => s.issues);
   const notes = useGarageStore((s) => s.notes);
   const mileageLogs = useGarageStore((s) => s.mileageLogs);
+  const fuelLogs = useGarageStore((s) => s.fuelLogs);
   const openSheet = useSheetsStore((s) => s.open);
   const { colors } = useTheme();
   const t = useT();
   const { reduced, fadeDuration, stagger } = useMotion();
+  /** Clear of the floating bar. The tape stops here too, not at the screen edge. */
+  const listBottomPad = useTabBarClearance() + space.xl2;
 
   const events = React.useMemo(
-    () => (vehicle ? buildTimeline(vehicle.id, services, issues, notes, mileageLogs) : []),
-    [vehicle, services, issues, notes, mileageLogs]
+    () =>
+      vehicle ? buildTimeline(vehicle.id, services, issues, notes, mileageLogs, fuelLogs) : [],
+    [vehicle, services, issues, notes, mileageLogs, fuelLogs]
   );
 
   const scrollY = useSharedValue(0);
@@ -393,12 +431,12 @@ export default function TimelineScreen() {
 
   const onContentSizeChange = React.useCallback(
     (_w: number, h: number) => {
-      const next = Math.max(0, Math.round(h) - LIST_BOTTOM_PAD);
+      const next = Math.max(0, Math.round(h) - listBottomPad);
       railEnd.value = next;
       const step = Math.ceil(next / RAIL_PATH_STEP) * RAIL_PATH_STEP;
       setRailPathEnd((prev) => (prev >= step ? prev : step));
     },
-    [railEnd]
+    [railEnd, listBottomPad]
   );
 
   const startRefresh = React.useCallback(() => {
@@ -508,7 +546,7 @@ export default function TimelineScreen() {
           scrollEventThrottle={16}
           onContentSizeChange={onContentSizeChange}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: LIST_BOTTOM_PAD }}
+          contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: listBottomPad }}
           refreshControl={
             /**
              * Always mounted, on both platforms: it holds the pulled-open gutter

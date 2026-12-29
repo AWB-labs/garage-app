@@ -135,15 +135,15 @@ export const SeverityDial = React.memo(function SeverityDial({ value, onChange }
 
   const { trackPath, zonePaths, minorTicks, majorTicks } = React.useMemo(() => {
     const rect = Skia.XYWHRect(cx - R, cy - R, R * 2, R * 2);
-    const track = Skia.Path.Make();
+    const track = Skia.PathBuilder.Make();
     track.addArc(rect, 180, 180);
     const zones = [0, 1, 2].map((i) => {
-      const p = Skia.Path.Make();
+      const p = Skia.PathBuilder.Make();
       p.addArc(rect, 180 + i * 60, 60);
-      return p;
+      return p.build();
     });
-    const minor = Skia.Path.Make();
-    const major = Skia.Path.Make();
+    const minor = Skia.PathBuilder.Make();
+    const major = Skia.PathBuilder.Make();
     for (let k = 0; k <= 24; k++) {
       const isMajor = k === 4 || k === 12 || k === 20;
       const a = Math.PI * (1 + k / 24);
@@ -155,7 +155,12 @@ export const SeverityDial = React.memo(function SeverityDial({ value, onChange }
       p.moveTo(cx + cos * from, cy + sin * from);
       p.lineTo(cx + cos * to, cy + sin * to);
     }
-    return { trackPath: track, zonePaths: zones, minorTicks: minor, majorTicks: major };
+    return {
+      trackPath: track.build(),
+      zonePaths: zones,
+      minorTicks: minor.build(),
+      majorTicks: major.build(),
+    };
   }, [cx, cy, R]);
 
   const pivot = vec(cx, cy);

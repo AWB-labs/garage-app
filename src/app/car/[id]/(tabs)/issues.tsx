@@ -14,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { CarHeader } from '@/components/CarHeader';
+import { useTabBarClearance } from '@/components/CarTabBar';
 import { useT } from '@/i18n';
 import { severityLabel, statusLabel } from '@/lib/labels';
 import type { Issue, IssueSeverity } from '@/lib/types';
@@ -165,6 +166,7 @@ export default function IssuesScreen() {
   const issues = useGarageStore((s) => s.issues);
   const openSheet = useSheetsStore((s) => s.open);
   const motion = useMotion();
+  const barClearance = useTabBarClearance();
   const t = useT();
 
   const vehicleId = vehicle?.id ?? '';
@@ -245,7 +247,7 @@ export default function IssuesScreen() {
         getItemType={(row) => row.kind}
         renderItem={renderItem}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: space.xl4 }}
+        contentContainerStyle={{ paddingBottom: barClearance + space.xl2 }}
         ListHeaderComponent={
           <Animated.View
             entering={

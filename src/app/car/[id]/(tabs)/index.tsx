@@ -6,22 +6,33 @@ import { ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'r
 import Animated, { FadeIn, FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import { CarHeader } from '@/components/CarHeader';
+import { useTabBarClearance } from '@/components/CarTabBar';
 import { CarSilhouette } from '@/components/signature/CarSilhouette';
 import { HealthGauge } from '@/components/signature/HealthGauge';
 import { Odometer } from '@/components/signature/Odometer';
 import { RadialFab } from '@/components/signature/RadialFab';
-import { AppText, Card, Icon, Pill, ReminderPill, Screen } from '@/components/ui';
+import {
+  AppText,
+  Card,
+  Icon,
+  Pill,
+  PressableScale,
+  ReminderPill,
+  Screen,
+  type IconName,
+} from '@/components/ui';
 import { useT, type TFunction } from '@/i18n';
 import { resolveCarImage } from '@/lib/carImage';
 import { kmToDisplay } from '@/lib/format';
 import { healthScore } from '@/lib/health';
-import { reminderStateLabel } from '@/lib/labels';
+import { ownedLabel, reminderStateLabel, serviceLabel } from '@/lib/labels';
+import { ownedFor } from '@/lib/ownership';
 import { reminderStatus, sortByUrgency, type ReminderStatus } from '@/lib/reminders';
 import { useFormat, type Formatters } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
-import { durations, space, springs, useMotion, useTheme } from '@/theme';
+import { durations, forwardChevron, space, springs, useDirection, useMotion, useTheme } from '@/theme';
 
 /**
  * The per-car home: an instrument cluster. Full-bleed hero over a dot-matrix
@@ -41,14 +52,14 @@ const DotMatrix = React.memo(function DotMatrix({
   color: string;
 }) {
   const path = React.useMemo(() => {
-    const p = Skia.Path.Make();
+    const p = Skia.PathBuilder.Make();
     const gap = space.lg;
     for (let y = gap / 2; y < height; y += gap) {
       for (let x = gap / 2; x < width; x += gap) {
         p.addCircle(x, y, 1);
       }
     }
-    return p;
+    return p.build();
   }, [width, height]);
   // The grid is symmetric about both axes, so there is nothing to mirror under
   // RTL: only the pinning edge has to stop being a physical one.
@@ -80,17 +91,51 @@ function dueCopy(status: ReminderStatus, t: TFunction, f: Formatters): string {
     : t('dashboard.due.scheduled');
 }
 
+interface EntryRowProps {
+  icon: IconName;
+  title: string;
+  summary: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}
+
+/** A way into a screen that has no tab: what it is, and the one line worth knowing. */
+function EntryRow({ icon, title, summary, accessibilityLabel, onPress }: EntryRowProps) {
+  const { colors } = useTheme();
+  const { isRTL } = useDirection();
+  return (
+    <PressableScale
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      pressedScale={0.98}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg }}
+    >
+      <Icon name={icon} size={20} color={colors.accentText} />
+      <View style={{ flex: 1 }}>
+        <AppText variant="title">{title}</AppText>
+        <AppText variant="small" color="textSecondary" numberOfLines={1}>
+          {summary}
+        </AppText>
+      </View>
+      <Icon name={forwardChevron(isRTL)} size={16} color={colors.textMuted} strokeWidth={1.8} />
+    </PressableScale>
+  );
+}
+
 export default function DashboardScreen() {
   const { id, vehicle } = useRouteVehicle();
   const reminders = useGarageStore((s) => s.reminders);
   const issues = useGarageStore((s) => s.issues);
+  const services = useGarageStore((s) => s.services);
   const unit = useSettingsStore((s) => s.unit);
   const carImageKey = useSettingsStore((s) => s.carImageKey);
+  const ownershipUnit = useSettingsStore((s) => s.ownershipUnit);
   const t = useT();
   const f = useFormat();
   const { colors } = useTheme();
   const { reduced, stagger, fadeDuration } = useMotion();
   const { width: windowWidth } = useWindowDimensions();
+  const barClearance = useTabBarClearance();
   const [cluster, setCluster] = React.useState({ w: 0, h: 0 });
 
   const statuses = React.useMemo(() => {
@@ -102,6 +147,16 @@ export default function DashboardScreen() {
   const openIssues = React.useMemo(
     () => (vehicle ? issues.filter((i) => i.vehicleId === vehicle.id && i.status !== 'fixed') : []),
     [issues, vehicle]
+  );
+  const lastService = React.useMemo(
+    () =>
+      services
+        .filter((s) => s.vehicleId === vehicle?.id)
+        .reduce<(typeof services)[number] | null>(
+          (best, s) => (!best || +new Date(s.date) > +new Date(best.date) ? s : best),
+          null
+        ),
+    [services, vehicle?.id]
   );
   const health = React.useMemo(
     () => healthScore(statuses, openIssues, t),
@@ -116,6 +171,14 @@ export default function DashboardScreen() {
   const gaugeWidth = Math.max(180, Math.min(300, windowWidth - space.lg * 2 - space.lg * 2));
   const topStatus: ReminderStatus | undefined = statuses[0];
   const topDue = topStatus ? dueCopy(topStatus, t, f) : null;
+  const serviceSummary = lastService
+    ? t('dashboard.service.last', {
+        label: serviceLabel(t, lastService.type, lastService.customLabel),
+        date: f.date(lastService.date),
+      })
+    : t('dashboard.service.none');
+  const owned = vehicle.purchaseDate ? ownedFor(vehicle.purchaseDate) : null;
+  const ownedSummary = owned ? ownedLabel(t, owned, ownershipUnit) : t('myCar.summary');
 
   const enter = (index: number) =>
     reduced
@@ -139,7 +202,10 @@ export default function DashboardScreen() {
   };
 
   const goService = () => {
-    router.navigate({ pathname: '/car/[id]/maintenance', params: { id: vehicle.id } } as never);
+    router.push({ pathname: '/car/[id]/maintenance', params: { id: vehicle.id } } as never);
+  };
+  const goMyCar = () => {
+    router.push({ pathname: '/car/[id]/my-car', params: { id: vehicle.id } } as never);
   };
   const goIssues = () => {
     router.navigate({ pathname: '/car/[id]/issues', params: { id: vehicle.id } } as never);
@@ -152,7 +218,8 @@ export default function DashboardScreen() {
       </View>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: space.xl5 + space.xl4 }}
+        // Past the bar, then past the lamp that floats above it.
+        contentContainerStyle={{ paddingBottom: barClearance + space.xl5 + space.xl3 }}
       >
         {/* The full-bleed hero cluster: car, name, plate, odometer, all over one dot grid. */}
         <View onLayout={onClusterLayout} style={{ position: 'relative' }}>
@@ -287,11 +354,36 @@ export default function DashboardScreen() {
             )}
           </Card>
         </Animated.View>
+
+        {/* The two screens without a tab. This is the way in to both. */}
+        <Animated.View
+          entering={enter(4)}
+          layout={shift}
+          style={{ paddingHorizontal: space.lg, marginTop: space.md }}
+        >
+          <Card padding={0}>
+            <EntryRow
+              icon="car"
+              title={t('myCar.title')}
+              summary={ownedSummary}
+              accessibilityLabel={t('dashboard.myCar.a11y', { summary: ownedSummary })}
+              onPress={goMyCar}
+            />
+            <View style={{ height: 1, marginHorizontal: space.lg, backgroundColor: colors.hairline }} />
+            <EntryRow
+              icon="wrench"
+              title={t('nav.service')}
+              summary={serviceSummary}
+              accessibilityLabel={t('dashboard.service.a11y', { summary: serviceSummary })}
+              onPress={goService}
+            />
+          </Card>
+        </Animated.View>
       </ScrollView>
       <Animated.View
-        entering={enter(4)}
+        entering={enter(5)}
         pointerEvents="box-none"
-        style={{ position: 'absolute', end: space.lg, bottom: space.xl2 }}
+        style={{ position: 'absolute', end: space.lg, bottom: barClearance + space.lg }}
       >
         <RadialFab vehicleId={vehicle.id} />
       </Animated.View>

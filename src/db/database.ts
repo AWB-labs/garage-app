@@ -219,6 +219,51 @@ const MIGRATIONS: string[] = [
   ALTER TABLE notes DROP COLUMN createdBy;
   ALTER TABLE mileage_logs DROP COLUMN createdBy;
   `,
+  // Fuel. Litres are not a column: they are cost over pricePerLiter, which is
+  // what the pump prints, and a stored copy could only ever disagree with the
+  // two numbers it came from. The column is `filledTank` rather than `full`
+  // because FULL is a keyword in SQLite's join grammar.
+  `
+  CREATE TABLE IF NOT EXISTS fuel_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    vehicleId TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    mileage INTEGER NOT NULL,
+    grade TEXT NOT NULL,
+    cost REAL NOT NULL,
+    pricePerLiter REAL NOT NULL,
+    filledTank INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX IF NOT EXISTS idx_fuel_vehicle ON fuel_logs(vehicleId);
+  `,
+  // My car. A fluid holds no change interval: that is a reminder rule, found by
+  // type, so there is one place that says when and one thing that nags.
+  `
+  ALTER TABLE vehicles ADD COLUMN purchaseDate TEXT;
+  ALTER TABLE vehicles ADD COLUMN engine TEXT;
+  ALTER TABLE vehicles ADD COLUMN gearbox TEXT;
+  ALTER TABLE vehicles ADD COLUMN displacementCc INTEGER;
+  ALTER TABLE vehicles ADD COLUMN powerHp INTEGER;
+  ALTER TABLE vehicles ADD COLUMN torqueNm INTEGER;
+  ALTER TABLE vehicles ADD COLUMN enginePhotoUri TEXT;
+
+  CREATE TABLE IF NOT EXISTS fluids (
+    id TEXT PRIMARY KEY NOT NULL,
+    vehicleId TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    customLabel TEXT,
+    brand TEXT,
+    grade TEXT,
+    liters REAL,
+    notes TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_fluids_vehicle ON fluids(vehicleId);
+  `,
+  // The first migration shipped over the air, so additive or nothing: a rolled
+  // back update leaves this column under code that has never heard of it.
+  `
+  ALTER TABLE vehicles ADD COLUMN wheelSize TEXT;
+  `,
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {

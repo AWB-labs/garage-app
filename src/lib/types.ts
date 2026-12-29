@@ -11,6 +11,9 @@ export type ServiceType =
   | 'filters'
   | 'battery'
   | 'inspection'
+  | 'transmission'
+  | 'brakeFluid'
+  | 'coolant'
   | 'custom';
 
 export const SERVICE_TYPES: ServiceType[] = [
@@ -20,6 +23,9 @@ export const SERVICE_TYPES: ServiceType[] = [
   'filters',
   'battery',
   'inspection',
+  'transmission',
+  'brakeFluid',
+  'coolant',
   'custom',
 ];
 
@@ -30,7 +36,34 @@ export const SERVICE_TYPES: ServiceType[] = [
  * file, and a label map here would close that ring.
  */
 
-export interface Vehicle {
+/** What My car knows beyond make and model. Every field is optional. */
+export interface VehicleDetails {
+  /** The day it became theirs, not the day it joined the app. */
+  purchaseDate: string | null;
+  /** As written on it: "1.6 A16XER". */
+  engine: string | null;
+  gearbox: string | null;
+  displacementCc: number | null;
+  powerHp: number | null;
+  torqueNm: number | null;
+  /** As stamped on the sidewall: "225/45 R17". */
+  wheelSize: string | null;
+  /** A photo name, stored the same way as `Vehicle.photoUri`. */
+  enginePhotoUri: string | null;
+}
+
+export const EMPTY_DETAILS: VehicleDetails = {
+  purchaseDate: null,
+  engine: null,
+  gearbox: null,
+  displacementCc: null,
+  powerHp: null,
+  torqueNm: null,
+  wheelSize: null,
+  enginePhotoUri: null,
+};
+
+export interface Vehicle extends VehicleDetails {
   id: string;
   make: string;
   model: string;
@@ -113,8 +146,59 @@ export interface MileageLog {
   date: string;
 }
 
+/**
+ * What a fluid is, spelled as the service that changes it. Sharing the type is
+ * the whole link: it is how "change the brake fluid" in Service, the reminder
+ * for it, and the fluid on My car know they are the same thing.
+ */
+export type FluidType = Extract<
+  ServiceType,
+  'oil' | 'transmission' | 'brakeFluid' | 'coolant' | 'custom'
+>;
+
+export const FLUID_TYPES: FluidType[] = ['oil', 'transmission', 'brakeFluid', 'coolant', 'custom'];
+
+export interface Fluid {
+  id: string;
+  vehicleId: string;
+  type: FluidType;
+  /** Names a custom fluid, and matches a custom service of the same name. */
+  customLabel: string | null;
+  brand: string | null;
+  /** The one chosen for this car: "5W-30", "DOT 4". */
+  grade: string | null;
+  /** How much a change takes. */
+  liters: number | null;
+  /** One rule or warning per line. */
+  notes: string | null;
+}
+
+/** Octane sold at the pump. Stored as text, so adding one needs no migration. */
+export type FuelGrade = '80' | '92' | '95';
+
+export const FUEL_GRADES: FuelGrade[] = ['80', '92', '95'];
+
+export interface FuelLog {
+  id: string;
+  vehicleId: string;
+  date: string;
+  /** Kilometers at the pump. */
+  mileage: number;
+  grade: FuelGrade;
+  /** What was paid. Liters are derived: see `litersOf` in src/lib/fuel.ts. */
+  cost: number;
+  pricePerLiter: number;
+  /**
+   * The tank was filled to the top. Only a full tank can close a consumption
+   * reading, because only then is the fuel that went in the fuel that was used.
+   */
+  filledTank: boolean;
+}
+
 export type ThemePreference = 'system' | 'dark' | 'light';
 export type DistanceUnit = 'km' | 'mi';
+/** How My car counts the time since the purchase date. */
+export type OwnershipUnit = 'years' | 'days';
 
 export interface Settings {
   theme: ThemePreference;
@@ -132,6 +216,7 @@ export interface Settings {
    * restore says so.
    */
   language: LanguagePreference;
+  ownershipUnit: OwnershipUnit;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -140,4 +225,5 @@ export const DEFAULT_SETTINGS: Settings = {
   currency: 'EGP',
   carImageKey: '',
   language: 'system',
+  ownershipUnit: 'years',
 };

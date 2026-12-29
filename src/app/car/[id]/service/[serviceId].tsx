@@ -4,11 +4,10 @@ import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
-import { AppText, Button, Card, Icon, PressableScale, Screen, type IconName } from '@/components/ui';
+import { AppText, Button, Card, Icon, PressableScale, Screen, SERVICE_ICONS } from '@/components/ui';
 import { useT } from '@/i18n';
 import { serviceLabel } from '@/lib/labels';
 import { photoSource } from '@/lib/photos';
-import type { ServiceType } from '@/lib/types';
 import { useFormat } from '@/lib/useFormat';
 import { useGarageStore } from '@/stores/garage';
 import { useSheetsStore } from '@/stores/sheets';
@@ -31,16 +30,6 @@ import {
  * reading like a printed spec sheet: stamped mono labels, body values,
  * hairline rules.
  */
-
-const TYPE_ICONS: Record<ServiceType, IconName> = {
-  oil: 'oil',
-  tires: 'tire',
-  brakes: 'brake',
-  filters: 'filter',
-  battery: 'battery',
-  inspection: 'inspection',
-  custom: 'wrench',
-};
 
 export default function ServiceDetailScreen() {
   const { serviceId } = useLocalSearchParams<{ id: string; serviceId: string }>();
@@ -146,7 +135,7 @@ export default function ServiceDetailScreen() {
               {t('service.detail.overline')}
             </AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm }}>
-              <Icon name={TYPE_ICONS[service.type]} size={26} color={colors.accentText} />
+              <Icon name={SERVICE_ICONS[service.type]} size={26} color={colors.accentText} />
               <AppText variant="displayL" style={{ flex: 1 }}>
                 {label}
               </AppText>

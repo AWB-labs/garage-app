@@ -1,7 +1,8 @@
 import { defineStrings } from '../define';
 
 /**
- * The per-car instrument cluster: odometer label, next-up strip, issues tile.
+ * The per-car instrument cluster: odometer label, next-up strip, issues tile,
+ * and the way into Service.
  *
  * The due copy is assembled from pieces rather than written as one sentence per
  * case, because the two tracks (distance and days) are independently present.
@@ -16,6 +17,11 @@ export const dashboard = defineStrings({
     'dashboard.nextUp.a11y': 'Next up: {label}, {state}, {due}. Opens Service',
     'dashboard.nextUp.empty': 'No reminders yet. Add one from Service.',
     'dashboard.nextUp.emptyA11y': 'No reminders yet. Opens Service to add one',
+
+    'dashboard.service.last': '{label} · {date}',
+    'dashboard.service.none': 'No services logged yet',
+    'dashboard.service.a11y': 'Service. {summary}. Opens Service',
+    'dashboard.myCar.a11y': 'My car. {summary}. Opens My car',
 
     'dashboard.issues.openCount': { one: 'open issue', other: 'open issues' },
     'dashboard.issues.none': 'No open issues',
@@ -44,6 +50,7 @@ export const dashboard = defineStrings({
 
     'dashboard.quickActions': 'Quick actions',
     'dashboard.quickActions.close': 'Close quick actions',
+    'dashboard.action.logFuel': 'Log fuel-up',
     'dashboard.action.logService': 'Log service',
     'dashboard.action.updateMileage': 'Update mileage',
     'dashboard.action.reportIssue': 'Report issue',
@@ -56,6 +63,11 @@ export const dashboard = defineStrings({
     'dashboard.nextUp.a11y': 'التالي: {label}، {state}، {due}. يفتح الصيانة',
     'dashboard.nextUp.empty': 'لا تذكيرات بعد. أضف واحدًا من الصيانة.',
     'dashboard.nextUp.emptyA11y': 'لا تذكيرات بعد. يفتح الصيانة لإضافة تذكير',
+
+    'dashboard.service.last': '{label} · {date}',
+    'dashboard.service.none': 'لا صيانات مسجلة بعد',
+    'dashboard.service.a11y': 'الصيانة. {summary}. يفتح الصيانة',
+    'dashboard.myCar.a11y': 'سيارتي. {summary}. يفتح سيارتي',
 
     'dashboard.issues.openCount': {
       zero: 'مشاكل مفتوحة',
@@ -106,6 +118,7 @@ export const dashboard = defineStrings({
 
     'dashboard.quickActions': 'إجراءات سريعة',
     'dashboard.quickActions.close': 'إغلاق الإجراءات السريعة',
+    'dashboard.action.logFuel': 'تسجيل تعبئة',
     'dashboard.action.logService': 'تسجيل صيانة',
     'dashboard.action.updateMileage': 'تحديث العداد',
     'dashboard.action.reportIssue': 'الإبلاغ عن مشكلة',

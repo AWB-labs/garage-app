@@ -4,6 +4,7 @@ import { Alert, TextInput, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { CarHeader } from '@/components/CarHeader';
+import { useTabBarClearance } from '@/components/CarTabBar';
 import {
   AppText,
   Button,
@@ -154,6 +155,7 @@ export default function NotesScreen() {
   const t = useT();
   const typeFonts = useTypeFonts();
   const { textAlign } = useDirection();
+  const barClearance = useTabBarClearance();
 
   const [query, setQuery] = React.useState('');
   const [focused, setFocused] = React.useState(false);
@@ -343,7 +345,7 @@ export default function NotesScreen() {
         contentContainerStyle={{
           paddingHorizontal: space.lg,
           paddingTop: space.xs,
-          paddingBottom: space.xl4,
+          paddingBottom: barClearance + space.xl2,
         }}
         ListEmptyComponent={
           searching ? (

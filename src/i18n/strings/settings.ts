@@ -50,7 +50,13 @@ export const settings = defineStrings({
     'settings.export.pdfFailed': 'Could not make the PDF',
     'settings.export.pdfFailedBody': 'Something went wrong building the document. Try again.',
 
-    'settings.version': 'Garage 2.0.0 · on your phone, and nowhere else',
+    'settings.update.title': 'An update is ready',
+    'settings.update.body': 'Garage restarts for a moment. Nothing you logged changes.',
+    'settings.update.action': 'Restart Garage',
+    'settings.update.failed': 'Could not restart',
+    'settings.update.failedBody': 'Close Garage and open it again to finish the update.',
+
+    'settings.version': 'Garage 2.1.0 · on your phone, and nowhere else',
   },
   ar: {
     'settings.title': 'الإعدادات',
@@ -90,6 +96,12 @@ export const settings = defineStrings({
     'settings.export.pdfFailed': 'تعذر إنشاء ملف PDF',
     'settings.export.pdfFailedBody': 'حدث خطأ أثناء بناء المستند. حاول مرة أخرى.',
 
-    'settings.version': 'Garage 2.0.0 · على هاتفك، ولا مكان سواه',
+    'settings.update.title': 'يوجد تحديث جاهز',
+    'settings.update.body': 'يُعاد تشغيل Garage للحظة، ولا يتغير شيء مما سجلته.',
+    'settings.update.action': 'إعادة تشغيل Garage',
+    'settings.update.failed': 'تعذرت إعادة التشغيل',
+    'settings.update.failedBody': 'أغلق Garage وافتحه مرة أخرى لإكمال التحديث.',
+
+    'settings.version': 'Garage 2.1.0 · على هاتفك، ولا مكان سواه',
   },
 });

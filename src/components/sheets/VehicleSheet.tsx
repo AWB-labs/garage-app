@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import React from 'react';
@@ -6,7 +5,7 @@ import { Alert, View } from 'react-native';
 
 import { useT } from '@/i18n';
 import { buildCarImageUrl, downloadCarImage } from '@/lib/carImage';
-import { persistPhoto, photoSource } from '@/lib/photos';
+import { isCutout, pickPhoto, photoSource } from '@/lib/photos';
 import { displayToKm, kmToDisplay } from '@/lib/format';
 import type { Vehicle } from '@/lib/types';
 import { useFormat } from '@/lib/useFormat';
@@ -46,15 +45,9 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
   const [photoUri, setPhotoUri] = React.useState<string | null>(vehicle?.photoUri ?? null);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
 
-  const pickPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: 'images',
-      quality: 0.8,
-      allowsEditing: true,
-      aspect: [16, 9],
-    });
-    const asset = result.assets?.[0];
-    if (asset) setPhotoUri(persistPhoto(asset.uri));
+  const choosePhoto = async () => {
+    const picked = await pickPhoto();
+    if (picked) setPhotoUri(picked);
   };
 
   const canFetchStudio = !!carImageKey && !!make.trim() && !!model.trim();
@@ -144,7 +137,7 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
     >
       <PressableScale
         accessibilityLabel={photoUri ? t('sheets.vehicle.changePhoto') : t('sheets.action.addPhoto')}
-        onPress={pickPhoto}
+        onPress={choosePhoto}
         style={{
           height: 150,
           borderRadius: radius.md,
@@ -162,7 +155,7 @@ export function VehicleSheet({ vehicle, onClose }: VehicleSheetProps) {
           <Image
             source={{ uri: photoSource(photoUri) }}
             style={{ width: '100%', height: '100%' }}
-            contentFit="cover"
+            contentFit={isCutout(photoUri) ? 'contain' : 'cover'}
           />
         ) : (
           <View style={{ alignItems: 'center', gap: space.sm }}>

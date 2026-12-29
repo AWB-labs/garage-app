@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
+import * as Updates from 'expo-updates';
 import React from 'react';
 import { Alert, ScrollView, TextInput, View } from 'react-native';
 
-import { AppText, Button, Icon, PressableScale, Screen, SectionHeader, SegmentedControl } from '@/components/ui';
+import { AppText, Button, Card, Icon, PressableScale, Screen, SectionHeader, SegmentedControl } from '@/components/ui';
+import { checkpoint } from '@/db/database';
 import { useLanguage, useT } from '@/i18n';
 import { exportBackup } from '@/lib/backup';
 import { DEMO_CAR_IMAGE_KEY } from '@/lib/carImage';
@@ -16,6 +18,43 @@ import { backChevron, fonts, radius, space, useIsRTL, useTheme } from '@/theme';
 type ImageryMode = 'off' | 'demo' | 'key';
 
 const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED'] as const;
+
+/**
+ * Shown only once a new version is already on the phone.
+ *
+ * Expo checks on launch, downloads behind the running app, and swaps on the
+ * next cold start, so doing nothing here also works. This is for somebody who
+ * would rather not wait for it. Garage never restarts itself: that would throw
+ * away whatever was half typed into a sheet.
+ */
+function UpdateReady() {
+  const t = useT();
+  const { isUpdatePending } = Updates.useUpdates();
+  const [restarting, setRestarting] = React.useState(false);
+
+  if (!isUpdatePending) return null;
+
+  const restart = async () => {
+    setRestarting(true);
+    try {
+      await checkpoint();
+      await Updates.reloadAsync();
+    } catch {
+      setRestarting(false);
+      Alert.alert(t('settings.update.failed'), t('settings.update.failedBody'));
+    }
+  };
+
+  return (
+    <Card style={{ marginTop: space.lg }}>
+      <AppText variant="title">{t('settings.update.title')}</AppText>
+      <AppText variant="small" color="textSecondary" style={{ marginTop: space.xs, marginBottom: space.md }}>
+        {t('settings.update.body')}
+      </AppText>
+      <Button label={t('settings.update.action')} onPress={restart} loading={restarting} full />
+    </Card>
+  );
+}
 
 export default function SettingsScreen() {
   const { colors } = useTheme();
@@ -58,6 +97,8 @@ export default function SettingsScreen() {
           issues: s.issues,
           notes: s.notes,
           mileageLogs: s.mileageLogs,
+          fuelLogs: s.fuelLogs,
+          fluids: s.fluids,
         },
         { t, f, language }
       );
@@ -85,6 +126,7 @@ export default function SettingsScreen() {
             currency: settings.currency,
             carImageKey: settings.carImageKey,
             language: settings.language,
+            ownershipUnit: settings.ownershipUnit,
           },
           vehicles: s.vehicles,
           services: s.services,
@@ -92,6 +134,8 @@ export default function SettingsScreen() {
           issues: s.issues,
           notes: s.notes,
           mileageLogs: s.mileageLogs,
+          fuelLogs: s.fuelLogs,
+          fluids: s.fluids,
         },
         // A garage with years of receipts takes real time here, and a spinner
         // that sits still for twenty seconds reads as a hang.
@@ -121,6 +165,7 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: space.xl4 }}>
+        <UpdateReady />
         <SectionHeader overline={t('settings.appearance.overline')} title={t('settings.appearance.title')} />
         <SegmentedControl
           options={[

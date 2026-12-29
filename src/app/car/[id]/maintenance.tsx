@@ -1,7 +1,6 @@
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { addDays } from 'date-fns';
-import { useIsFocused } from '@react-navigation/native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
 import Animated, {
@@ -15,19 +14,20 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { CarHeader } from '@/components/CarHeader';
 import { RewardPulse } from '@/components/signature/RewardPulse';
 import {
   AppText,
+  BackLink,
   Button,
   Card,
   EmptyState,
+  HeaderAction,
   Icon,
   PressableScale,
   ReminderPill,
   Screen,
   SectionHeader,
-  type IconName,
+  SERVICE_ICONS,
 } from '@/components/ui';
 import { useT, type TFunction } from '@/i18n';
 import { reminderStateLabel, serviceLabel } from '@/lib/labels';
@@ -37,7 +37,7 @@ import {
   type ReminderState,
   type ReminderStatus,
 } from '@/lib/reminders';
-import type { ServiceRecord, ServiceType } from '@/lib/types';
+import type { ServiceRecord } from '@/lib/types';
 import { useFormat, type Formatters } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
@@ -60,17 +60,10 @@ import {
  * The Service section: reminders escalating like one bulb brightening
  * (dim amber, amber, redline), the full history grouped by year, and the
  * phosphor reward pulse when an urgent reminder is cleared.
+ *
+ * Pushed from the dashboard rather than sitting in the tab bar. The route is
+ * /maintenance, the word is Service: DESIGN.md section 8.
  */
-
-const TYPE_ICONS: Record<ServiceType, IconName> = {
-  oil: 'oil',
-  tires: 'tire',
-  brakes: 'brake',
-  filters: 'filter',
-  battery: 'battery',
-  inspection: 'inspection',
-  custom: 'wrench',
-};
 
 /** Spec: the escalation track is a 3pt bar. */
 const TRACK_HEIGHT = 3;
@@ -150,29 +143,6 @@ function reminderCopy(status: ReminderStatus, t: TFunction, f: Formatters): stri
     });
   }
   return t('service.reminder.noAnchor');
-}
-
-/** Compact header accessory action: plus glyph and an accent verb. */
-function HeaderAction({ label, onPress }: { label: string; onPress: () => void }) {
-  const { colors } = useTheme();
-  return (
-    <PressableScale
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={{
-        minHeight: hitTarget,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.xs,
-        paddingHorizontal: space.sm,
-      }}
-    >
-      <Icon name="plus" size={14} color={colors.accentText} strokeWidth={1.8} />
-      <AppText variant="smallMedium" color="accentText">
-        {label}
-      </AppText>
-    </PressableScale>
-  );
 }
 
 interface ReminderCardProps {
@@ -259,7 +229,7 @@ const ReminderCard = React.memo(function ReminderCard({ status, pulse }: Reminde
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Animated.View style={glyphStyle}>
           <Icon
-            name={TYPE_ICONS[rule.serviceType]}
+            name={SERVICE_ICONS[rule.serviceType]}
             size={20}
             color={overdue ? colors.dangerText : colors.textSecondary}
           />
@@ -421,7 +391,7 @@ const ServiceRow = React.memo(function ServiceRow({ service }: { service: Servic
           justifyContent: 'center',
         }}
       >
-        <Icon name={TYPE_ICONS[service.type]} size={18} color={colors.textSecondary} />
+        <Icon name={SERVICE_ICONS[service.type]} size={18} color={colors.textSecondary} />
       </View>
       <View style={{ flex: 1 }}>
         <AppText variant="bodyMedium" numberOfLines={1}>
@@ -489,9 +459,11 @@ export default function MaintenanceScreen() {
   const services = useGarageStore((s) => s.services);
   const openSheet = useSheetsStore((s) => s.open);
   const { reduced, stagger, fadeDuration } = useMotion();
+  const { colors } = useTheme();
+  const { isRTL } = useDirection();
   const t = useT();
-  // Tabs stay mounted once visited, so the reward moment has to know whether
-  // this screen is the one on screen.
+  // A service detail can sit on top of this screen, so the reward moment has to
+  // know whether this is the one on screen.
   const focused = useIsFocused();
 
   const statuses = React.useMemo(
@@ -525,7 +497,7 @@ export default function MaintenanceScreen() {
   // for one save, and would buzz on a screen the user is not even looking at.
   const prevStates = React.useRef<Map<string, ReminderSignature>>(new Map());
   // Rewards earned while another screen is on top wait here: the pulse plays
-  // where it can be seen, not on the unfocused tab.
+  // where it can be seen, not underneath something.
   const pendingRewards = React.useRef<Set<string>>(new Set());
   const [pulses, setPulses] = React.useState<Record<string, number>>({});
   React.useEffect(() => {
@@ -671,7 +643,10 @@ export default function MaintenanceScreen() {
 
   return (
     <Screen>
-      <CarHeader vehicle={vehicle} />
+      <BackLink />
+      <AppText variant="displayXL" accessibilityRole="header" style={{ marginTop: space.sm }}>
+        {t('nav.service')}
+      </AppText>
       <View style={{ flex: 1 }}>
         <FlashList
           data={rows}

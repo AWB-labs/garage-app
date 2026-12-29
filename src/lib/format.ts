@@ -30,6 +30,36 @@ function groupDigits(n: number): string {
   }
 }
 
+/** A measured figure with a fixed number of places: "9.8", "24.50". */
+export function formatDecimal(n: number, places: number): string {
+  const [whole, fraction] = n.toFixed(places).split('.');
+  return fraction ? `${groupDigits(Number(whole))}.${fraction}` : groupDigits(Number(whole));
+}
+
+/**
+ * Reads a number somebody typed on a phone set to any region.
+ *
+ * The decimal pad shows the REGION's separator, not the interface's: on an
+ * Egyptian phone that key can be "," or "\u066B", and the digits themselves can
+ * be Arabic-Indic. Stripping everything outside [0-9.] turns 24,50 into 2450,
+ * which is a price a hundred times too high that still looks like a number.
+ *
+ * A comma is a decimal point unless exactly three digits follow it, which is
+ * how a pasted "1,100" stays eleven hundred. Null when there is no number.
+ */
+export function parseDecimal(text: string): number | null {
+  const western = text
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\u066B/g, '.')
+    .replace(/[\u066C\s]/g, '')
+    .replace(/\u060C/g, ',')
+    .replace(/,(?=\d{3}(\D|$))/g, '')
+    .replace(/,/g, '.');
+  if (!/^\d*\.?\d*$/.test(western) || !/\d/.test(western)) return null;
+  return Number(western);
+}
+
 /** "48,250 km" or "48,250 كم". Input is always kilometers. */
 export function formatMileage(km: number, unit: DistanceUnit, t: TFunction): string {
   return `${groupDigits(Math.round(kmToDisplay(km, unit)))} ${unitLabel(t, unit)}`;
@@ -67,9 +97,11 @@ export function formatMoney(
   amount: number,
   currency: string,
   t: TFunction,
-  language: Language
+  language: Language,
+  /** Only for a price or a rate, where the piastres are the information. */
+  places = 0
 ): string {
-  const digits = groupDigits(amount);
+  const digits = formatDecimal(amount, places);
   const stamp = currencyLabel(t, currency);
   return language === 'ar' ? `${digits} ${stamp}` : `${stamp} ${digits}`;
 }

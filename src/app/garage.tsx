@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import React from 'react';
-import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { ScrollView, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { CarSilhouette } from '@/components/signature/CarSilhouette';
@@ -154,7 +154,7 @@ function GarageCard({
   const carImageKey = useSettingsStore((s) => s.carImageKey);
   const setActiveVehicle = useGarageStore((s) => s.setActiveVehicle);
   const openSheet = useSheetsStore((s) => s.open);
-  const heroRef = React.useRef<View>(null);
+  const heroRef = React.useRef<ViewInstance>(null);
   const name = vehicle.nickname ?? `${vehicle.make} ${vehicle.model}`;
   const spec = `${vehicle.year} ${vehicle.make} ${vehicle.model}`;
   const cardImage = resolveCarImage(vehicle, carImageKey);
