@@ -264,6 +264,15 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE vehicles ADD COLUMN wheelSize TEXT;
   `,
+  // The numbers on the car's papers. Shipped over the air, so additive too.
+  `
+  ALTER TABLE vehicles ADD COLUMN chassisNumber TEXT;
+  ALTER TABLE vehicles ADD COLUMN engineNumber TEXT;
+  `,
+  // Its own entry: the one above had already gone out over the air.
+  `
+  ALTER TABLE vehicles ADD COLUMN licenseExpiry TEXT;
+  `,
 ];
 
 async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {

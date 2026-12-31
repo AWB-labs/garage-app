@@ -48,6 +48,12 @@ export interface VehicleDetails {
   torqueNm: number | null;
   /** As stamped on the sidewall: "225/45 R17". */
   wheelSize: string | null;
+  /** As stamped on the frame. Kept apart from `Vehicle.vin`: on some papers the two differ. */
+  chassisNumber: string | null;
+  /** As stamped on the block, which is not the engine code in `engine`. */
+  engineNumber: string | null;
+  /** The day the car's license runs out. */
+  licenseExpiry: string | null;
   /** A photo name, stored the same way as `Vehicle.photoUri`. */
   enginePhotoUri: string | null;
 }
@@ -60,6 +66,9 @@ export const EMPTY_DETAILS: VehicleDetails = {
   powerHp: null,
   torqueNm: null,
   wheelSize: null,
+  chassisNumber: null,
+  engineNumber: null,
+  licenseExpiry: null,
   enginePhotoUri: null,
 };
 

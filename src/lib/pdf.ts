@@ -210,6 +210,16 @@ function carSection(vehicle: Vehicle, data: PdfGarage, loc: PdfLocale): string {
   if (vehicle.wheelSize) {
     details.push([t('myCar.spec.wheels'), `<span class="ltr">${esc(vehicle.wheelSize)}</span>`]);
   }
+  const stamped: [string, string | null][] = [
+    [t('myCar.spec.chassisNumber'), vehicle.chassisNumber],
+    [t('myCar.spec.engineNumber'), vehicle.engineNumber],
+  ];
+  for (const [label, value] of stamped) {
+    if (value) details.push([label, `<span class="ltr num">${esc(value)}</span>`]);
+  }
+  if (vehicle.licenseExpiry) {
+    details.push([t('myCar.spec.licenseExpiry'), esc(f.date(vehicle.licenseExpiry))]);
+  }
 
   const fluids = sortFluids(data.fluids.filter((l) => l.vehicleId === vehicle.id), FLUID_TYPES);
 

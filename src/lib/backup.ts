@@ -215,6 +215,9 @@ function asVehicle(r: Record<string, unknown>): Vehicle | null {
     powerHp: num(r.powerHp),
     torqueNm: num(r.torqueNm),
     wheelSize: str(r.wheelSize),
+    chassisNumber: str(r.chassisNumber),
+    engineNumber: str(r.engineNumber),
+    licenseExpiry: str(r.licenseExpiry),
     enginePhotoUri: str(r.enginePhotoUri),
   };
 }

@@ -47,13 +47,14 @@ export async function getVehicle(id: string): Promise<Vehicle | null> {
 /** Shared by adding a car and restoring one, so a new column cannot reach only half of them. */
 const INSERT_VEHICLE = `INSERT INTO vehicles
   (id, make, model, year, nickname, photoUri, plate, vin, currentMileage, createdAt,
-   purchaseDate, engine, gearbox, displacementCc, powerHp, torqueNm, enginePhotoUri, wheelSize)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+   purchaseDate, engine, gearbox, displacementCc, powerHp, torqueNm, enginePhotoUri, wheelSize,
+   chassisNumber, engineNumber, licenseExpiry)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 const vehicleValues = (v: Vehicle) => [
   v.id, v.make, v.model, v.year, v.nickname, v.photoUri, v.plate, v.vin, v.currentMileage, v.createdAt,
   v.purchaseDate, v.engine, v.gearbox, v.displacementCc, v.powerHp, v.torqueNm, v.enginePhotoUri,
-  v.wheelSize,
+  v.wheelSize, v.chassisNumber, v.engineNumber, v.licenseExpiry,
 ];
 
 export async function insertVehicle(v: Vehicle): Promise<void> {
@@ -65,10 +66,12 @@ export async function updateVehicle(v: Vehicle): Promise<void> {
   const db = await getDb();
   await db.runAsync(
     `UPDATE vehicles SET make = ?, model = ?, year = ?, nickname = ?, photoUri = ?, plate = ?, vin = ?, currentMileage = ?,
-       purchaseDate = ?, engine = ?, gearbox = ?, displacementCc = ?, powerHp = ?, torqueNm = ?, enginePhotoUri = ?, wheelSize = ? WHERE id = ?`,
+       purchaseDate = ?, engine = ?, gearbox = ?, displacementCc = ?, powerHp = ?, torqueNm = ?, enginePhotoUri = ?, wheelSize = ?,
+       chassisNumber = ?, engineNumber = ?, licenseExpiry = ? WHERE id = ?`,
     [
       v.make, v.model, v.year, v.nickname, v.photoUri, v.plate, v.vin, v.currentMileage,
-      v.purchaseDate, v.engine, v.gearbox, v.displacementCc, v.powerHp, v.torqueNm, v.enginePhotoUri, v.wheelSize, v.id,
+      v.purchaseDate, v.engine, v.gearbox, v.displacementCc, v.powerHp, v.torqueNm, v.enginePhotoUri, v.wheelSize,
+      v.chassisNumber, v.engineNumber, v.licenseExpiry, v.id,
     ]
   );
 }

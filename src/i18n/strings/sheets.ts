@@ -138,7 +138,7 @@ export const sheets = defineStrings({
     'sheets.vehicle.nicknamePlaceholder': 'اليومية',
     'sheets.vehicle.plate': 'رقم اللوحة',
     'sheets.vehicle.platePlaceholder': 'STR 5301',
-    'sheets.vehicle.vin': 'رقم الهيكل',
+    'sheets.vehicle.vin': 'رقم VIN',
     'sheets.vehicle.delete': 'حذف السيارة',
     'sheets.vehicle.makeError': 'أضف الماركة أولًا.',
     'sheets.vehicle.modelError': 'أضف الموديل أولًا.',

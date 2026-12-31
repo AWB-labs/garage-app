@@ -124,6 +124,12 @@ export function CarDetailsSheet({ vehicle, onClose }: CarDetailsSheetProps) {
   const [torque, setTorque] = React.useState(vehicle.torqueNm?.toString() ?? '');
   const [plate, setPlate] = React.useState(vehicle.plate ?? '');
   const [wheelSize, setWheelSize] = React.useState(vehicle.wheelSize ?? '');
+  const [vin, setVin] = React.useState(vehicle.vin ?? '');
+  const [chassisNumber, setChassisNumber] = React.useState(vehicle.chassisNumber ?? '');
+  const [engineNumber, setEngineNumber] = React.useState(vehicle.engineNumber ?? '');
+  const [licenseExpiry, setLicenseExpiry] = React.useState<Date | null>(
+    vehicle.licenseExpiry ? new Date(vehicle.licenseExpiry) : null
+  );
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
 
@@ -156,6 +162,10 @@ export function CarDetailsSheet({ vehicle, onClose }: CarDetailsSheetProps) {
         torqueNm,
         plate: plate.trim() || null,
         wheelSize: wheelSize.trim() || null,
+        vin: vin.trim() || null,
+        chassisNumber: chassisNumber.trim() || null,
+        engineNumber: engineNumber.trim() || null,
+        licenseExpiry: licenseExpiry?.toISOString() ?? null,
       });
     } catch {
       setErrors({ save: t('myCar.saveError') });
@@ -221,6 +231,41 @@ export function CarDetailsSheet({ vehicle, onClose }: CarDetailsSheetProps) {
           ltr
         />
       </FieldRow>
+      {/* A line each: seventeen characters do not fit half a row. */}
+      <Field
+        label={t('myCar.spec.vin')}
+        value={vin}
+        onChangeText={setVin}
+        placeholder={t('common.optional')}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        ltr
+      />
+      <Field
+        label={t('myCar.spec.chassisNumber')}
+        value={chassisNumber}
+        onChangeText={setChassisNumber}
+        placeholder={t('common.optional')}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        ltr
+      />
+      <Field
+        label={t('myCar.spec.engineNumber')}
+        value={engineNumber}
+        onChangeText={setEngineNumber}
+        placeholder={t('common.optional')}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        ltr
+      />
+      <DateField
+        label={t('myCar.spec.licenseExpiry')}
+        value={licenseExpiry}
+        onChange={setLicenseExpiry}
+        emptyLabel={t('myCar.details.purchasedEmpty')}
+        allowFuture
+      />
       <Field
         label={t('myCar.spec.engine')}
         value={engine}

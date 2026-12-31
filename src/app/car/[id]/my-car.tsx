@@ -388,6 +388,15 @@ export default function MyCarScreen() {
           )}
           {vehicle.plate ? <SpecRow label={t('myCar.spec.plate')} value={vehicle.plate} ltr /> : null}
           {vehicle.vin ? <SpecRow label={t('myCar.spec.vin')} value={vehicle.vin} ltr /> : null}
+          {vehicle.chassisNumber ? (
+            <SpecRow label={t('myCar.spec.chassisNumber')} value={vehicle.chassisNumber} ltr />
+          ) : null}
+          {vehicle.engineNumber ? (
+            <SpecRow label={t('myCar.spec.engineNumber')} value={vehicle.engineNumber} ltr />
+          ) : null}
+          {vehicle.licenseExpiry ? (
+            <SpecRow label={t('myCar.spec.licenseExpiry')} value={f.date(vehicle.licenseExpiry)} />
+          ) : null}
         </Animated.View>
 
         <Animated.View entering={enter(3)}>

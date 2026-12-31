@@ -13,10 +13,12 @@ export interface DateFieldProps {
   onChange: (date: Date | null) => void;
   /** Shown when there is no date. Passing it is also what makes the field clearable. */
   emptyLabel?: string;
+  /** For a day still to come, like an expiry. Everything else here records the past. */
+  allowFuture?: boolean;
 }
 
-/** A past date in a sheet, picked from a calendar that opens under the field. */
-export function DateField({ label, value, onChange, emptyLabel }: DateFieldProps) {
+/** A date in a sheet, picked from a calendar that opens under the field. */
+export function DateField({ label, value, onChange, emptyLabel, allowFuture }: DateFieldProps) {
   const t = useT();
   const f = useFormat();
   const language = useLanguage();
@@ -77,7 +79,7 @@ export function DateField({ label, value, onChange, emptyLabel }: DateFieldProps
           locale={language === 'ar' ? 'ar-EG' : 'en-US'}
           themeVariant={scheme}
           accentColor={colors.accentText}
-          maximumDate={new Date()}
+          maximumDate={allowFuture ? undefined : new Date()}
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
           onChange={(event, selected) => {
             setOpen(false);

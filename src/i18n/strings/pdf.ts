@@ -105,7 +105,7 @@ export const pdf = defineStrings({
 
     'pdf.field.year': 'سنة الصنع',
     'pdf.field.plate': 'رقم اللوحة',
-    'pdf.field.vin': 'رقم الهيكل',
+    'pdf.field.vin': 'رقم VIN',
     'pdf.field.mileage': 'قراءة العداد الحالية',
     'pdf.field.added': 'تاريخ الإضافة',
 
