@@ -1,15 +1,13 @@
-import { Canvas, Path, Skia } from '@shopify/react-native-skia';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import React from 'react';
-import { ScrollView, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import { CarHeader } from '@/components/CarHeader';
 import { useTabBarClearance } from '@/components/CarTabBar';
-import { CarSilhouette } from '@/components/signature/CarSilhouette';
 import { HealthGauge } from '@/components/signature/HealthGauge';
 import { Odometer } from '@/components/signature/Odometer';
+import { PosterHero, posterCaption } from '@/components/signature/PosterHero';
 import { RadialFab } from '@/components/signature/RadialFab';
 import {
   AppText,
@@ -32,46 +30,13 @@ import { useFormat, type Formatters } from '@/lib/useFormat';
 import { useRouteVehicle } from '@/lib/useRouteVehicle';
 import { useGarageStore } from '@/stores/garage';
 import { useSettingsStore } from '@/stores/settings';
-import { durations, forwardChevron, space, springs, useDirection, useMotion, useTheme } from '@/theme';
+import { forwardChevron, space, springs, useDirection, useMotion, useTheme } from '@/theme';
 
 /**
- * The per-car home: an instrument cluster. Full-bleed hero over a dot-matrix
- * backdrop, the odometer roll, the health gauge, the next-up strip, and the
- * radial FAB. Layout is deliberately asymmetric: no two adjacent cards share
- * a width.
+ * The per-car home: the poster hero, the odometer roll, the health gauge, the
+ * next-up strip, and the radial FAB. Layout is deliberately asymmetric: no two
+ * adjacent cards share a width.
  */
-
-/** Fine pixel-LCD dot grid behind the hero cluster. One canvas for the region. */
-const DotMatrix = React.memo(function DotMatrix({
-  width,
-  height,
-  color,
-}: {
-  width: number;
-  height: number;
-  color: string;
-}) {
-  const path = React.useMemo(() => {
-    const p = Skia.PathBuilder.Make();
-    const gap = space.lg;
-    for (let y = gap / 2; y < height; y += gap) {
-      for (let x = gap / 2; x < width; x += gap) {
-        p.addCircle(x, y, 1);
-      }
-    }
-    return p.build();
-  }, [width, height]);
-  // The grid is symmetric about both axes, so there is nothing to mirror under
-  // RTL: only the pinning edge has to stop being a physical one.
-  return (
-    <Canvas
-      pointerEvents="none"
-      style={{ position: 'absolute', start: 0, top: 0, width, height, opacity: 0.5 }}
-    >
-      <Path path={path} color={color} />
-    </Canvas>
-  );
-});
 
 /** "1,000 km or 10 days left", or "Overdue by 35 days". */
 function dueCopy(status: ReminderStatus, t: TFunction, f: Formatters): string {
@@ -136,7 +101,6 @@ export default function DashboardScreen() {
   const { reduced, stagger, fadeDuration } = useMotion();
   const { width: windowWidth } = useWindowDimensions();
   const barClearance = useTabBarClearance();
-  const [cluster, setCluster] = React.useState({ w: 0, h: 0 });
 
   const statuses = React.useMemo(() => {
     if (!vehicle) return [] as ReminderStatus[];
@@ -165,7 +129,6 @@ export default function DashboardScreen() {
 
   if (!vehicle) return null;
 
-  const name = vehicle.nickname ?? `${vehicle.make} ${vehicle.model}`;
   const heroImage = resolveCarImage(vehicle, carImageKey);
   const displayMileage = Math.round(kmToDisplay(vehicle.currentMileage, unit));
   const gaugeWidth = Math.max(180, Math.min(300, windowWidth - space.lg * 2 - space.lg * 2));
@@ -195,12 +158,6 @@ export default function DashboardScreen() {
         .stiffness(springs.settle.stiffness)
         .overshootClamping(1);
 
-  const onClusterLayout = (e: LayoutChangeEvent) => {
-    const w = Math.round(e.nativeEvent.layout.width);
-    const h = Math.round(e.nativeEvent.layout.height);
-    setCluster((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
-  };
-
   const goService = () => {
     router.push({ pathname: '/car/[id]/maintenance', params: { id: vehicle.id } } as never);
   };
@@ -221,56 +178,30 @@ export default function DashboardScreen() {
         // Past the bar, then past the lamp that floats above it.
         contentContainerStyle={{ paddingBottom: barClearance + space.xl5 + space.xl3 }}
       >
-        {/* The full-bleed hero cluster: car, name, plate, odometer, all over one dot grid. */}
-        <View onLayout={onClusterLayout} style={{ position: 'relative' }}>
-          {cluster.w > 0 ? <DotMatrix width={cluster.w} height={cluster.h} color={colors.hairline} /> : null}
-          <Animated.View entering={enter(0)}>
-            {heroImage ? (
-              <Image
-                source={{ uri: heroImage }}
-                contentFit="contain"
-                style={{ width: '100%', height: 190 }}
-                transition={durations.fade}
-                accessibilityLabel={name}
-              />
-            ) : (
-              <View style={{ alignItems: 'center', paddingTop: space.lg }}>
-                <CarSilhouette width={Math.min(windowWidth - space.xl3 * 2, 340)} emphasis="hero" />
-              </View>
-            )}
-            <View style={{ paddingHorizontal: space.lg, marginTop: space.md }}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'flex-end',
-                  justifyContent: 'space-between',
-                  gap: space.md,
-                }}
-              >
-                <AppText variant="displayXL" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {name}
-                </AppText>
-                {vehicle.plate ? (
-                  <View style={{ marginBottom: space.xs }}>
-                    <Pill label={vehicle.plate} />
-                  </View>
-                ) : null}
-              </View>
-              <AppText variant="label" color="textMuted" style={{ marginTop: space.xs }}>
-                {vehicle.year} · {vehicle.make} {vehicle.model}
-              </AppText>
-            </View>
-          </Animated.View>
-          <Animated.View
-            entering={enter(1)}
-            style={{ paddingHorizontal: space.lg, marginTop: space.xl, paddingBottom: space.xl }}
+        {/* The poster: the model name with the car standing in front of it. */}
+        <Animated.View entering={enter(0)}>
+          <PosterHero vehicle={vehicle} image={heroImage} width={windowWidth} />
+        </Animated.View>
+        <Animated.View
+          entering={enter(1)}
+          style={{ paddingHorizontal: space.lg, marginTop: space.md, paddingBottom: space.xl }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: space.md,
+              marginBottom: space.sm,
+            }}
           >
-            <AppText variant="label" color="textMuted" style={{ marginBottom: space.sm }}>
-              {t('dashboard.odometer')}
+            <AppText variant="label" color="textMuted" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {posterCaption(vehicle)}
             </AppText>
-            <Odometer value={displayMileage} unit={unit} />
-          </Animated.View>
-        </View>
+            {vehicle.plate ? <Pill label={vehicle.plate} ltr /> : null}
+          </View>
+          <Odometer value={displayMileage} unit={unit} />
+        </Animated.View>
 
         <Animated.View entering={enter(2)} style={{ paddingHorizontal: space.lg, marginTop: space.sm }}>
           <Card>

@@ -46,7 +46,8 @@ const CELL_WIDTH = Math.round(numHeroSize * 0.62);
 const STRIP = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 /** One full 0-9 revolution of the strip. Shifting by this is invisible. */
 const STRIP_CYCLE = 10;
-const GLOW_PAD = space.xl2;
+/** Room for the wide pass to fall to nothing. Any less and the canvas edge cuts it off square. */
+const GLOW_PAD = space.xl5;
 
 /**
  * Roll one digit strip to `toDigit`, always forward.
@@ -255,14 +256,14 @@ export function Odometer({ value, unit }: OdometerProps) {
         >
           {/* Layered glow: one wide soft pass, one tight hot core. Never a plain fade. */}
           <RoundedRect
-            x={space.sm}
-            y={space.sm}
-            width={row.w + (GLOW_PAD - space.sm) * 2}
-            height={row.h + (GLOW_PAD - space.sm) * 2}
-            r={(row.h + GLOW_PAD) / 2}
+            x={GLOW_PAD}
+            y={GLOW_PAD}
+            width={row.w}
+            height={row.h}
+            r={row.h / 2}
             color={colors.glow}
           >
-            <BlurMask blur={GLOW_PAD} style="normal" />
+            <BlurMask blur={space.xl2} style="normal" />
           </RoundedRect>
           <RoundedRect
             x={GLOW_PAD}

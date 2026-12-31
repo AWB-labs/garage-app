@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import { useT } from '@/i18n';
 import { resolveCarImage } from '@/lib/carImage';
+import { isCutout } from '@/lib/photos';
 import type { Vehicle } from '@/lib/types';
 import { useFormat } from '@/lib/useFormat';
 import { useRestore } from '@/lib/useRestore';
@@ -171,7 +172,7 @@ function GarageCard({
       return;
     }
     heroRef.current.measureInWindow((x, y, width, height) => {
-      if (width > 0 && height > 0) onExpand({ vehicle, rect: { x, y, width, height } });
+      if (width > 0 && height > 0) onExpand({ image: cardImage, rect: { x, y, width, height } });
       push();
     });
   };
@@ -193,7 +194,7 @@ function GarageCard({
           <Image
             source={{ uri: cardImage }}
             style={{ width: '100%', height: '100%' }}
-            contentFit="contain"
+            contentFit={isCutout(cardImage) ? 'contain' : 'cover'}
             transition={200}
           />
         ) : (

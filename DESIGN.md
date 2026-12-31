@@ -64,7 +64,7 @@ Rules:
 
 Roles (size/line-height, face, weight):
 
-- `displayXL` 40/44 BigShoulders 700 · car names, screen heroes
+- `displayXL` 40/44 BigShoulders 700 · screen heroes. The dashboard poster is the one place display type goes larger, and it is fitted to the screen rather than set (see 6.13)
 - `displayL` 28/32 BigShoulders 700 · section titles
 - `title` 20/26 BigShoulders 600 · card titles
 - `body` 16/23 Instrument 400 (500 medium, 600 semibold)
@@ -102,12 +102,13 @@ Two things change beyond the family, and both are load bearing:
 
 ## 4. Layout language (editorial rules)
 
-- Dashboard hero is an **asymmetric cluster**: the odometer numeral oversized (`numHero` 64), left-aligned, allowed to run toward the edge; unit set small, baseline-aligned.
+- Dashboard hero is a **poster**: the model name as large as the screen allows, the car standing in front of it. Under it the odometer numeral oversized (`numHero` 64), left-aligned, allowed to run toward the edge; unit set small, baseline-aligned.
+- The car is named once in type you read (the header) and once in type you look at (the poster). Year and make go on the line below, never the full name a third time.
 - Section headers are editorial: a `label` mono overline + `displayL` header sitting on a full-width hairline.
 - Never two identical card widths adjacent on the dashboard.
 - One full-bleed moment per screen (hero, chart, timeline rail).
 - Stats mixes one oversized numeral against small supporting rows, never a uniform tile grid.
-- A fine dot-matrix Skia backdrop sits behind the dashboard cluster (pixel-LCD echo). Graphite cards carry 2 to 3% Skia fractal-noise grain.
+- Graphite cards carry 2 to 3% Skia fractal-noise grain.
 
 ### Direction
 
@@ -136,7 +137,7 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 1. **Odometer roll**: per-digit 0-9 strips, Reanimated springs on translateY with slight overshoot. ONE haptic on settle (at most 3 rhythmic ticks 60ms apart), routed through a single `runOnJS`. One shared glow canvas behind the whole digit row (pre-blurred radial), never per-digit blurs.
 2. **Health gauge** (not an Apple ring): 240° sweep opening at the bottom, 40 minor + 8 major hairline ticks, permanent redline sector on the last 15%, thin Skia needle that overshoots and settles on a spring, score numeral in display face beneath the pivot. Color-lerp only the needle + active sweep (phosphor → amber → redline); ticks stay neutral.
 3. **Living timeline**: ONE absolutely positioned Skia canvas renders the rail behind the FlashList, driven by a scroll shared value passed directly as a Skia prop. The rail is odometer tape: minor mileage ticks, occasional printed km values in mono caption. Entries settle with staggered springs; node glyphs are memoized SVG, never per-cell canvases. `getItemType` per event type. Each entry closes with a hairline divider on the content column only, so the rule never cuts across the rail, and entries that open a detail carry a right chevron. Mileage updates are not tappable and carry none.
-4. **Expanding card**: detail screens are REAL expo-router routes. On press: `measureInWindow` the card, mount a clone in the root portal host, `router.push` with `animation: 'none'`, crossfade the clone out when the detail lays out. BackHandler collapses the clone then `router.back()`. One transition-progress shared value makes it interruptible. Reduce motion: skip the clone, plain fade.
+4. **Expanding card**: detail screens are REAL expo-router routes. On press: `measureInWindow` the card, mount a clone in the root portal host, `router.push` with `animation: 'none'`, crossfade the clone out when the detail lays out. The clone lands on `posterStage()`, the box the poster itself uses, and loses the card's backing on the way, so the lettering rises behind a car that is already standing there. BackHandler collapses the clone then `router.back()`. One transition-progress shared value makes it interruptible. Reduce motion: skip the clone, plain fade.
 5. **Sheets**: `@gorhom/bottom-sheet` v5, one `BottomSheetModalProvider` at root, `BottomSheetTextInput` for every input, `keyboardBehavior: 'extend'`, `keyboardBlurBehavior: 'restore'`, `android_keyboardInputMode: 'adjustResize'`, fixed snap points on keyboarded sheets, hardware back dismisses top sheet first.
 6. **Severity gauge**: whole dial face is the pan surface + three ≥44pt tappable detent zones. Detent index latched in a shared value; haptic fires only on detent change. Needle springs to nearest detent on release. Exposed as an adjustable accessibility element (increment/decrement = detents). Gauge blocks the sheet's content-panning gesture.
 7. **Radial FAB**: backdrop dim + 5 bloom actions (56pt, mono-caps labels) rendered in the root portal host as a fullscreen layer (Android clips child touches outside parent bounds). Actions bloom along a tachometer arc with tick marks between them; one open-progress shared value drives staggered springs; tap-dim-to-dismiss.
@@ -147,6 +148,8 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
 11. **Fuel gauge**: the health gauge's grammar on a half circle. 180° sweep, hairline ticks, a thin needle that springs in, the average in the display face under the pivot. Needle and sweep are amber at every reading and never lerp toward `redline`: thirst is a fault in a hatchback and normal in a truck, and the dial does not know which it is looking at. Full scale steps 20, 30, 50 km per liter so the needle is never pinned. Before a second full tank there is no reading, so the needle rests unlit and the copy says what it is waiting for.
 
 12. **My car hero**: the car and its engine side by side in one pool of amber light, a single Skia radial gradient that reaches zero inside its canvas, so it never shows an edge. A cutout stands on the page with no frame around it; a photograph gets rounded corners. With no engine photo its place is a dashed slot, because an empty space there reads as something that failed to load.
+
+13. **Poster** (dashboard hero): the model name behind the car, in `accentText`, fading into the page toward its feet so the roof reads against it. A picture meets the letters one of three ways. A **cutout** covers their feet, over a pool of amber light and its own shadow. A **photograph** runs the width of the screen with the letters rising from behind its top edge, fades into the page below, and gets no pool, because it brought its own light. The **drawn car** is an outline you could read letters through, so it stands clear underneath them. All of them stand on odometer tape. The lettering is measured once and scaled to fit, by cap height, with room kept for a hamza or an accent; a model of one or two characters takes the make with it ("BMW X5"). It is hidden from assistive tech, which gets the car instead. The one authored motion is the name coming up from behind the car on `settle`, no overshoot.
 
 ## 7. Motion policy
 
@@ -162,6 +165,7 @@ All icons are authored in-house in `src/components/ui/Icon.tsx` via react-native
   - Severity gauge: snaps to detents without overshoot (drag itself remains, it is direct manipulation)
   - Radial FAB: actions fade in place
   - Fuel gauge: final reading at once
+  - Poster: the lettering fades in where it stands
   - Section bar: the lens moves on a short fade-length timing, no stretch
   - Pull-to-refresh: plain tinted RefreshControl on both platforms
   - Expanding card: plain fade push

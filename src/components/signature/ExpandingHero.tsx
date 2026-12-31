@@ -1,6 +1,5 @@
-import { Image } from 'expo-image';
 import React from 'react';
-import { useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   interpolate,
   runOnJS,
@@ -11,27 +10,26 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { photoSource } from '@/lib/photos';
-import type { Vehicle } from '@/lib/types';
 import { durations, radius, springs, useDirection, useTheme } from '@/theme';
-import { CarSilhouette } from './CarSilhouette';
+import { PosterCar, posterKind, posterStage } from './PosterHero';
 
 export interface ExpandingHeroRequest {
-  vehicle: Vehicle;
+  /** What the card was showing, from resolveCarImage. Null is the drawn car. */
+  image: string | null;
   /** Window coordinates of the pressed card's image block. */
   rect: { x: number; y: number; width: number; height: number };
 }
 
 /** Matches the dashboard chrome: CarHeader minHeight. */
 const HEADER_HEIGHT = 52;
-/** Matches the dashboard hero photo height. */
-const HERO_HEIGHT = 190;
 
 /**
  * The expanding-card veneer (DESIGN.md 6.4): a clone of the pressed garage
- * card's hero springs from its measured rect to the dashboard hero region
- * while the real route fades in underneath, then crossfades away. Rendered
- * through the root Portal; purely visual, never owns navigation state.
+ * card's car springs from its measured rect to where the poster stands it, while
+ * the real route fades in underneath, then crossfades away. The card's own
+ * backing goes on the way, so the lettering can come up behind a car that is
+ * already in place. Rendered through the root Portal; purely visual, never owns
+ * navigation state.
  * Reduce motion skips this entirely (plain fade push).
  */
 export function ExpandingHero({ request, onDone }: { request: ExpandingHeroRequest; onDone: () => void }) {
@@ -42,7 +40,8 @@ export function ExpandingHero({ request, onDone }: { request: ExpandingHeroReque
   const progress = useSharedValue(0);
   const opacity = useSharedValue(1);
 
-  const targetY = insets.top + HEADER_HEIGHT;
+  const stage = posterStage(screenWidth);
+  const targetY = insets.top + HEADER_HEIGHT + stage.top;
 
   /**
    * Where the clone rests, measured from the start edge.
@@ -78,25 +77,18 @@ export function ExpandingHero({ request, onDone }: { request: ExpandingHeroReque
     start: interpolate(progress.value, [0, 1], [restStart, 0]),
     top: interpolate(progress.value, [0, 1], [request.rect.y, targetY]),
     width: interpolate(progress.value, [0, 1], [request.rect.width, screenWidth]),
-    height: interpolate(progress.value, [0, 1], [request.rect.height, HERO_HEIGHT]),
+    height: interpolate(progress.value, [0, 1], [request.rect.height, stage.height]),
     borderRadius: interpolate(progress.value, [0, 1], [radius.lg, 0]),
     opacity: opacity.value,
     overflow: 'hidden' as const,
   }));
 
+  const backing = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 0.6], [1, 0], 'clamp') }));
+
   return (
-    <Animated.View pointerEvents="none" style={[style, { backgroundColor: colors.inset }]}>
-      {request.vehicle.photoUri ? (
-        <Image
-          source={{ uri: photoSource(request.vehicle.photoUri) }}
-          style={{ width: '100%', height: '100%' }}
-          contentFit="cover"
-        />
-      ) : (
-        <Animated.View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <CarSilhouette width={Math.min(screenWidth - 64, 340)} emphasis="hero" />
-        </Animated.View>
-      )}
+    <Animated.View pointerEvents="none" style={[style, { alignItems: 'center', justifyContent: 'flex-end' }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.inset }, backing]} />
+      <PosterCar image={request.image} kind={posterKind(request.image)} width={screenWidth} />
     </Animated.View>
   );
 }
